@@ -17,6 +17,9 @@ func TestIsCover(t *testing.T) {
 	assert.True(t, coverparse.IsCover("folder.bmp"))
 	assert.False(t, coverparse.IsCover("folder.ok"))
 	assert.False(t, coverparse.IsCover("folder"))
+	assert.False(t, coverparse.IsCover("spectrogram.png"))
+	assert.False(t, coverparse.IsCover("01.flac.Spectrogram.jpg"))
+	assert.True(t, coverparse.IsCover("Artist - Album. 2CD (2025).jpg"))
 }
 
 func TestSelection(t *testing.T) {
