@@ -54,6 +54,7 @@ func TestGenius(t *testing.T) {
 	assert.Contains(t, resp, "\nI'm totally wired (can't you see?)\n")
 	assert.Contains(t, resp, "\nI drank a jar of coffee\n")
 	assert.Contains(t, resp, "\nAnd then I took some of these\n")
+	assert.Contains(t, resp, "\nMy heart and I agree\n")
 
 	resp, err = src.Search(t.Context(), "the fall", "uhh yeah - uh greath", 0)
 	require.ErrorIs(t, err, lyrics.ErrTrackNotFound)
@@ -77,6 +78,20 @@ func TestGeniusLineBreak(t *testing.T) {
 
 	// assert it's one line, even though there's a link
 	assert.Contains(t, resp, `[Segue from "Speak to Me": Clare Torry]`)
+}
+
+func TestGeniusSplitContainers(t *testing.T) {
+	t.Parallel()
+
+	var src lyrics.Genius
+	src.HTTPClient = fsClient(responses, "testdata/genius")
+	src.Limiter = rate.NewLimiter(rate.Inf, 0)
+
+	resp, err := src.Search(t.Context(), "test artist", "split song", 0)
+	require.NoError(t, err)
+
+	// every lyrics container is read, and the page header is left out
+	assert.Equal(t, "[Verse 1]\nFirst block line one\nFirst block line two\n[Verse 2]\nSecond block line one\nSecond block line two", resp)
 }
 
 func TestMultiSource(t *testing.T) {

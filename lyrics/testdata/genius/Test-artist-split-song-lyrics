@@ -1,0 +1,8 @@
+<!DOCTYPE html>
+<html><body>
+<div id="lyrics-root">
+<div data-lyrics-container="true" class="Lyrics__Container-sc-1 abc"><div data-exclude-from-selection="true" class="LyricsHeader__Container-sc-2 def"><div>12 Contributors</div><div>Translations</div><h2>Split Song Lyrics</h2></div>[Verse 1]<br/>First block line one<br/>First block line two</div>
+<div class="RightSidebar__Container-sc-3 ghi">Ad</div>
+<div data-lyrics-container="true" class="Lyrics__Container-sc-1 abc">[Verse 2]<br/>Second block line one<br/>Second block line two</div>
+</div>
+</body></html>
