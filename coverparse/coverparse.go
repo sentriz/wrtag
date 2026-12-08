@@ -15,11 +15,13 @@ import (
 	"strings"
 )
 
+// IsCover reports whether p is an image that may be used as the cover.
+// Images such as spectrograms are never used, even when they are the only image.
 func IsCover(p string) bool {
-	p = filepath.Ext(p)
-	p = strings.ToLower(p)
-	_, ok := filetypePriorities[p]
-	return ok
+	if _, ok := filetypePriorities[strings.ToLower(filepath.Ext(p))]; !ok {
+		return false
+	}
+	return slices.Max(posArtTypes(p)) <= 0
 }
 
 // Compare ranks two potential cover paths, suitable for [slices.SortFunc].
