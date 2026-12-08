@@ -20,7 +20,7 @@ require (
 	go.senan.xyz/sqlb v0.7.0
 	go.senan.xyz/sqlitenotify v0.0.0-20260513112327-19a2c9e09109
 	go.senan.xyz/table v0.0.0-20251023151529-96acc7f0ad6c
-	go.senan.xyz/taglib v0.15.0
+	go.senan.xyz/taglib v0.15.1
 	golang.org/x/net v0.63.0
 	golang.org/x/sync v0.25.0
 	golang.org/x/text v0.44.0

@@ -74,8 +74,8 @@ go.senan.xyz/sqlitenotify v0.0.0-20260513112327-19a2c9e09109 h1:YYtVL/9UbNwXYPQJ
 go.senan.xyz/sqlitenotify v0.0.0-20260513112327-19a2c9e09109/go.mod h1:6iYUddh5viOCB1OKkwDRGxNRkLCUve9wWqfO4X7fD/U=
 go.senan.xyz/table v0.0.0-20251023151529-96acc7f0ad6c h1:bFAaOE0JyfVSXywJNsYAUrO+YWsgRrh7/UPAiQKUIes=
 go.senan.xyz/table v0.0.0-20251023151529-96acc7f0ad6c/go.mod h1:FKya72hx1CWsohl2mArYink1gVpJpku1WtyK5wRn2qY=
-go.senan.xyz/taglib v0.15.0 h1:8z25qOiNm4o58kV37INltLGRKHelz1QqGBIZ/HWMyjM=
-go.senan.xyz/taglib v0.15.0/go.mod h1:+k5CamBu88xgydgNGJjugYVeafoCCswoGjpw5w5CvD4=
+go.senan.xyz/taglib v0.15.1 h1:teO4pCjyu4UWu3M8y8QtjqMaN3V/B2/4l8Fg7ebqums=
+go.senan.xyz/taglib v0.15.1/go.mod h1:+k5CamBu88xgydgNGJjugYVeafoCCswoGjpw5w5CvD4=
 go.yaml.in/yaml/v3 v3.0.6 h1:zcDfvjXEqTQmpjniUBLc91xYJMB2c4QOFxEF/LCEckM=
 go.yaml.in/yaml/v3 v3.0.6/go.mod h1:HVTZu1O7/Vkt2N+BFy8Zza+lnLsABggaTM2ZpNIGuKg=
 golang.org/x/net v0.63.0 h1:HCoTmNh9EpD1PpK8gBNFY4gcTY4N+KQEO8ylfIKqFJ0=
