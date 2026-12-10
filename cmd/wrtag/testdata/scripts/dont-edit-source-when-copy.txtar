@@ -18,7 +18,13 @@ cmp 03-backup kat_moda/03.flac
 # same for dry run
 exec wrtag -log-level debug copy -dry-run -yes -mbid e47d04a4-7460-427d-a731-cc82386d85f1 kat_moda/
 
-# we get tag change messages for dry run
+# we get copy and tag change messages for dry run
+stderr -count=3 '\bmsg=copy\b'
+stderr 'msg=copy from=.*/kat_moda/01\.flac to=.*/albums/Kat Moda/1\.flac'
+
+# a real run would fetch the cover again, so the existing one isn't extra
+stderr 'msg="fetch cover"'
+! stderr '\bdelete extra file\b'
 stderr 'msg="tag change" file=01\.flac key=TITLE from="\[trk 1\]" to=\[Alarms\]'
 stderr 'msg="tag change" file=01\.flac key=ALBUM from=\[\] to="\[Kat Moda\]"'
 

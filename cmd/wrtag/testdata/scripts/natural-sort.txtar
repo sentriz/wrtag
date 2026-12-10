@@ -13,9 +13,15 @@ exec tag write kat_moda/x.flac tracknumber B10
 exec tag write kat_moda/y.flac tracknumber B2
 exec tag write kat_moda/z.flac tracknumber A1
 exec wrtag copy -dry-run kat_moda
+stderr 'msg=copy from=.*/z\.flac to=.*/1\.flac'
+stderr 'msg=copy from=.*/y\.flac to=.*/2\.flac'
+stderr 'msg=copy from=.*/x\.flac to=.*/3\.flac'
 
 # respect disc numbers too
 exec tag write kat_moda/x.flac discnumber 2 , tracknumber 2
 exec tag write kat_moda/y.flac discnumber 2 , tracknumber 1
 exec tag write kat_moda/z.flac discnumber 1 , tracknumber 1
 exec wrtag copy -dry-run kat_moda
+stderr 'msg=copy from=.*/z\.flac to=.*/1\.flac'
+stderr 'msg=copy from=.*/y\.flac to=.*/2\.flac'
+stderr 'msg=copy from=.*/x\.flac to=.*/3\.flac'

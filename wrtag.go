@@ -232,14 +232,18 @@ func ProcessDir(
 	}
 
 	var coverTmp string
-	if op.CanModifyDest() && (cover == "" || cfg.UpgradeCover) {
-		var err error
-		coverTmp, err = maybeFetchUpgradedCover(ctx, &cfg.CoverArtArchiveClient, release, cfg.CoverSources, cover, cfg.MaxCoverSize)
-		if err != nil {
-			return nil, fmt.Errorf("fetch cover: %w", err)
-		}
-		if coverTmp != "" {
-			defer os.Remove(coverTmp) //nolint:errcheck
+	if cover == "" || cfg.UpgradeCover {
+		if !op.CanModifyDest() {
+			slog.InfoContext(ctx, "fetch cover")
+		} else {
+			var err error
+			coverTmp, err = maybeFetchUpgradedCover(ctx, &cfg.CoverArtArchiveClient, release, cfg.CoverSources, cover, cfg.MaxCoverSize)
+			if err != nil {
+				return nil, fmt.Errorf("fetch cover: %w", err)
+			}
+			if coverTmp != "" {
+				defer os.Remove(coverTmp) //nolint:errcheck
+			}
 		}
 	}
 
@@ -283,6 +287,15 @@ func ProcessDir(
 	destCover, err := processCover(ctx, op, dc, destDir, cover, coverTmp, cfg.FileMode)
 	if err != nil {
 		return nil, fmt.Errorf("place cover: %w", err)
+	}
+	if !op.CanModifyDest() && destCover == "" {
+		existingCovers, err := fileutil.GlobDir(destDir, "cover.*")
+		if err != nil {
+			return nil, fmt.Errorf("glob existing cover: %w", err)
+		}
+		for _, p := range existingCovers {
+			dc.knownDestPaths[p] = struct{}{}
+		}
 	}
 
 	// process addons with new files
@@ -807,10 +820,11 @@ type FileSystemOperation interface {
 // unknown files not in the DirContext will be deleted.
 type DirContext struct {
 	knownDestPaths map[string]struct{}
+	movedSrcPaths  map[string]struct{}
 }
 
 func NewDirContext() DirContext {
-	return DirContext{knownDestPaths: map[string]struct{}{}}
+	return DirContext{knownDestPaths: map[string]struct{}{}, movedSrcPaths: map[string]struct{}{}}
 }
 
 type Move struct {
@@ -829,6 +843,8 @@ func (m Move) ProcessPath(ctx context.Context, dc DirContext, src, dest string, 
 	if filepath.Clean(src) == filepath.Clean(dest) {
 		return nil
 	}
+
+	dc.movedSrcPaths[src] = struct{}{}
 
 	if m.dryRun {
 		slog.InfoContext(ctx, "move", "from", src, "to", dest)
@@ -1002,6 +1018,9 @@ func trimDestDir(ctx context.Context, dc DirContext, dest string, canModifyDest 
 	for _, entry := range entries {
 		path := filepath.Join(dest, entry.Name())
 		if _, ok := dc.knownDestPaths[path]; ok {
+			continue
+		}
+		if _, ok := dc.movedSrcPaths[path]; ok {
 			continue
 		}
 		if entry.IsDir() {

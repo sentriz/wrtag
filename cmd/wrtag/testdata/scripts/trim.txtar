@@ -14,6 +14,15 @@ exec touch 'albums/Kat Moda/keep-file'
 exec touch 'albums/Kat Moda/extra-file-1.huh'
 exec touch 'albums/Kat Moda/extra some other'
 
+# dry run renames the tracks in place, so only reports deleting the 2 extra files, and leaves everything untouched
+exec wrtag move -dry-run -yes 'albums/Kat Moda'
+stderr -count=3 '\bmsg=move\b'
+stderr -count=2 '\bdelete extra file\b'
+stderr '\bdelete extra file.*\/extra some other'
+stderr '\bdelete extra file.*\/extra-file-1\.huh'
+exists 'albums/Kat Moda/01.03 Alarms.flac'
+exists 'albums/Kat Moda/extra-file-1.huh'
+
 # move files, make sure we only delete the 2 extra files. tracks, cover, and keep files remain
 exec wrtag move -yes 'albums/Kat Moda'
 stderr -count=2 '\bdeleted extra file\b'
