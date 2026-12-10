@@ -17,6 +17,19 @@ env WRTAG_PATH_FORMAT='albums/{{ artists .Release.Artists | sort | join "; " | s
 stderr 'msg=matched score=71'
 stderr 'score too low'
 
+# disabling remote fetching imports all tracks without a cover
+env copydir='copies/albums/Jeff Mills/(1997) Kat Moda'
+exec wrtag -path-format copies/$WRTAG_PATH_FORMAT -caa-base-url http://127.0.0.1:1/ -cover-disable-fetch copy -yes kat_moda/
+exists $copydir/'01.03 Alarms.flac' $copydir/'02.03 The Bells.flac' $copydir/'03.03 The Bells (Festival mix).flac'
+! exists $copydir/cover.jpg
+
+# a local cover is still copied even when upgrades are enabled
+rm copies
+cp exp-layout kat_moda/cover.jpg
+exec wrtag -path-format copies/$WRTAG_PATH_FORMAT -caa-base-url http://127.0.0.1:1/ -cover-disable-fetch -cover-upgrade copy -yes kat_moda/
+cmp $copydir/cover.jpg kat_moda/cover.jpg
+rm kat_moda/cover.jpg
+
 # but can overwrite with -yes
 exec wrtag move -yes kat_moda/
 

@@ -433,6 +433,7 @@ Global configuration is used by all tools. Any option can be provided with a CLI
 | -config-path      | WRTAG_CONFIG_PATH      | config-path      | Path to config file (default "$XDG_CONFIG_HOME/wrtag/config")                                                              |
 | -cover-max-size   | WRTAG_COVER_MAX_SIZE   | cover-max-size   | Maximum size in B, KiB, MiB, or GiB for fetched cover art (default 8MiB)                                                   |
 | -cover-source     | WRTAG_COVER_SOURCE     | cover-source     | Fetch cover art from the given source, "release" or "release-group", in order (stackable) (default release, release-group) |
+| -cover-disable-fetch | WRTAG_COVER_DISABLE_FETCH | cover-disable-fetch | Disable remote cover art fetching, including upgrades |
 | -cover-upgrade    | WRTAG_COVER_UPGRADE    | cover-upgrade    | Fetch new cover art even if it exists locally                                                                              |
 | -diff-weight      | WRTAG_DIFF_WEIGHT      | diff-weight      | Adjust distance weighting for a tag (0 to ignore) (stackable)                                                              |
 | -file-mode        | WRTAG_FILE_MODE        | file-mode        | File mode for destinations files (on Unix-like systems, the default respects current umask) (default 0644)                 |

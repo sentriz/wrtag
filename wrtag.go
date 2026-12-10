@@ -88,6 +88,7 @@ type Config struct {
 	KeepFiles             map[string]struct{}
 	Addons                []addon.Addon
 	CoverSources          []musicbrainz.CoverSource
+	DisableCoverFetch     bool
 	UpgradeCover          bool
 	MaxCoverSize          int64
 	FileMode              os.FileMode
@@ -232,7 +233,7 @@ func ProcessDir(
 	}
 
 	var coverTmp string
-	if cover == "" || cfg.UpgradeCover {
+	if !cfg.DisableCoverFetch && (cover == "" || cfg.UpgradeCover) {
 		if !op.CanModifyDest() {
 			slog.InfoContext(ctx, "fetch cover")
 		} else {

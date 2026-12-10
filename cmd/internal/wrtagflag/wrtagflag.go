@@ -103,6 +103,7 @@ func Config() *wrtag.Config {
 	cfg.CoverSources = []musicbrainz.CoverSource{musicbrainz.CoverSourceRelease, musicbrainz.CoverSourceReleaseGroup}
 	flag.Var(&coverSourceParser{sources: &cfg.CoverSources}, "cover-source", "Fetch cover art from the given source, \"release\" or \"release-group\", in order (stackable)")
 
+	flag.BoolVar(&cfg.DisableCoverFetch, "cover-disable-fetch", false, "Disable remote cover art fetching, including upgrades")
 	flag.BoolVar(&cfg.UpgradeCover, "cover-upgrade", false, "Fetch new cover art even if it exists locally")
 
 	cfg.MaxCoverSize = 8 * 1024 * 1024

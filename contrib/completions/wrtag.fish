@@ -48,6 +48,9 @@ __complete_prefer_oldstyle -c wrtag -n "not __fish_seen_subcommand_from $command
     -o cover-source -x -a "release release-group" -d "Fetch cover art from the given source, in order"
 
 __complete_prefer_oldstyle -c wrtag -n "not __fish_seen_subcommand_from $commands" \
+    -o cover-disable-fetch -d "Disable remote cover art fetching, including upgrades"
+
+__complete_prefer_oldstyle -c wrtag -n "not __fish_seen_subcommand_from $commands" \
     -o cover-upgrade -d "Fetch new cover art even if it exists locally"
 
 __complete_prefer_oldstyle -c wrtag -n "not __fish_seen_subcommand_from $commands" \
