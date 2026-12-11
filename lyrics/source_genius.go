@@ -76,14 +76,7 @@ func (g *Genius) Search(ctx context.Context, artist, song string, duration time.
 		out.WriteString("\n")
 	}
 
-	outStr := out.String()
-	outStr = strings.TrimSpace(outStr)
-
-	if strings.Contains(outStr, "This song is an instrumental") {
-		return "", nil
-	}
-
-	return outStr, nil
+	return strings.TrimSpace(out.String()), nil
 }
 
 func (g *Genius) String() string {
