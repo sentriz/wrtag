@@ -103,8 +103,8 @@ func Config() *wrtag.Config {
 	cfg.CoverSources = []musicbrainz.CoverSource{musicbrainz.CoverSourceRelease, musicbrainz.CoverSourceReleaseGroup}
 	flag.Var(&coverSourceParser{sources: &cfg.CoverSources}, "cover-source", "Fetch cover art from the given source, \"release\" or \"release-group\", in order (stackable)")
 
-	flag.BoolVar(&cfg.DisableCoverFetch, "cover-disable-fetch", false, "Disable remote cover art fetching, including upgrades")
-	flag.BoolVar(&cfg.UpgradeCover, "cover-upgrade", false, "Fetch new cover art even if it exists locally")
+	cfg.CoverUpgrade = wrtag.CoverUpgradeMissing
+	flag.Var(&coverUpgradeParser{&cfg.CoverUpgrade}, "cover-upgrade", "Fetch cover art when \"missing\" locally, \"always\" to upgrade local covers, or \"never\"")
 
 	cfg.MaxCoverSize = 8 * 1024 * 1024
 	flag.Var(&sizeParser{&cfg.MaxCoverSize}, "cover-max-size", "Maximum size in B, KiB, MiB, or GiB for fetched cover art")
@@ -371,6 +371,32 @@ func (cs *coverSourceParser) String() string {
 		parts = append(parts, string(s))
 	}
 	return strings.Join(parts, ", ")
+}
+
+type coverUpgradeParser struct{ *wrtag.CoverUpgrade }
+
+func (cu coverUpgradeParser) Set(value string) error {
+	switch upgrade := wrtag.CoverUpgrade(value); upgrade {
+	case wrtag.CoverUpgradeMissing, wrtag.CoverUpgradeAlways, wrtag.CoverUpgradeNever:
+		*cu.CoverUpgrade = upgrade
+		return nil
+	}
+	// backwards compat for when cover-upgrade was a bool, still set by older configs and env vars
+	always, err := strconv.ParseBool(value)
+	if err != nil {
+		return fmt.Errorf("unknown cover upgrade %q", value)
+	}
+	*cu.CoverUpgrade = wrtag.CoverUpgradeMissing
+	if always {
+		*cu.CoverUpgrade = wrtag.CoverUpgradeAlways
+	}
+	return nil
+}
+func (cu coverUpgradeParser) String() string {
+	if cu.CoverUpgrade == nil {
+		return ""
+	}
+	return string(*cu.CoverUpgrade)
 }
 
 type rateLimitParser struct {

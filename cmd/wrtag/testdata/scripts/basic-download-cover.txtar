@@ -17,17 +17,25 @@ env WRTAG_PATH_FORMAT='albums/{{ artists .Release.Artists | sort | join "; " | s
 stderr 'msg=matched score=71'
 stderr 'score too low'
 
-# disabling remote fetching imports all tracks without a cover
+# never fetching imports all tracks without a cover
 env copydir='copies/albums/Jeff Mills/(1997) Kat Moda'
-exec wrtag -path-format copies/$WRTAG_PATH_FORMAT -caa-base-url http://127.0.0.1:1/ -cover-disable-fetch copy -yes kat_moda/
+exec wrtag -path-format copies/$WRTAG_PATH_FORMAT -caa-base-url http://127.0.0.1:1/ -cover-upgrade never copy -yes kat_moda/
 exists $copydir/'01.03 Alarms.flac' $copydir/'02.03 The Bells.flac' $copydir/'03.03 The Bells (Festival mix).flac'
 ! exists $copydir/cover.jpg
 
-# a local cover is still copied even when upgrades are enabled
+# a local cover is still copied
 rm copies
 cp exp-layout kat_moda/cover.jpg
-exec wrtag -path-format copies/$WRTAG_PATH_FORMAT -caa-base-url http://127.0.0.1:1/ -cover-disable-fetch -cover-upgrade copy -yes kat_moda/
+exec wrtag -path-format copies/$WRTAG_PATH_FORMAT -caa-base-url http://127.0.0.1:1/ -cover-upgrade never copy -yes kat_moda/
 cmp $copydir/cover.jpg kat_moda/cover.jpg
+
+# a bool from config or env still upgrades
+! exec wrtag -path-format copies/$WRTAG_PATH_FORMAT -caa-base-url http://127.0.0.1:1/ -config-path conf-upgrade copy -yes kat_moda/
+stderr 'fetch cover'
+env WRTAG_COVER_UPGRADE=true
+! exec wrtag -path-format copies/$WRTAG_PATH_FORMAT -caa-base-url http://127.0.0.1:1/ copy -yes kat_moda/
+stderr 'fetch cover'
+env WRTAG_COVER_UPGRADE=
 rm kat_moda/cover.jpg
 
 # but can overwrite with -yes
@@ -82,6 +90,8 @@ cmp stdout exp-layout
 
 cmp 'albums/Jeff Mills/(1997) Kat Moda/01.03 Alarms.flac' tr-1-copy
 
+-- conf-upgrade --
+cover-upgrade
 -- exp-layout --
 albums
 albums/Jeff Mills
