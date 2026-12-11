@@ -1,5 +1,35 @@
 # Changelog
 
+## [0.35.0](https://github.com/sentriz/wrtag/compare/v0.34.0...v0.35.0) (2026-12-11)
+
+
+### Features
+
+* **lyrics:** identify wrtag to lrclib for higher rate limits ([84e3a45](https://github.com/sentriz/wrtag/commit/84e3a459f68f135b276efeb28fef2d308dfd9f61)), closes [#252](https://github.com/sentriz/wrtag/issues/252)
+* **musicbrainz:** prefer front only cover art ([a5e5184](https://github.com/sentriz/wrtag/commit/a5e5184d2d61d69480c5c1a65bf059b079acb515)), closes [#253](https://github.com/sentriz/wrtag/issues/253)
+* **normtag:** add more tag alternatives ([0eacd6d](https://github.com/sentriz/wrtag/commit/0eacd6d224d200f40f0389b448035c2e94f83db4))
+* **wrtag:** add engineer, performer, and writer tags ([2914b98](https://github.com/sentriz/wrtag/commit/2914b989e0822f5a421f0ec267a9dfe98fb19f43)), closes [#182](https://github.com/sentriz/wrtag/issues/182) [#225](https://github.com/sentriz/wrtag/issues/225)
+* **wrtag:** add score-min config option ([#242](https://github.com/sentriz/wrtag/issues/242)) ([0a904f3](https://github.com/sentriz/wrtag/commit/0a904f38f06ac78c629ef76b86b198a21045b766))
+* **wrtag:** add work tags ([86f6d1a](https://github.com/sentriz/wrtag/commit/86f6d1a3fb01b7be993ad40a40a863473108d4c5))
+* **wrtag:** allow one disc dir in a release with an origin file ([#255](https://github.com/sentriz/wrtag/issues/255)) ([2143d5e](https://github.com/sentriz/wrtag/commit/2143d5e55d1a583f9dd728d4bcb9a1c75df634d5))
+* **wrtag:** extend cover-upgrade to support never fetching ([#270](https://github.com/sentriz/wrtag/issues/270)) ([2040b8a](https://github.com/sentriz/wrtag/commit/2040b8a46324d75ed5e4c0c0cc90f5d94b9ba357))
+* **wrtag:** match credits on more specific relation types ([8d9c05e](https://github.com/sentriz/wrtag/commit/8d9c05e3e80682c8a9ae5997d57093951c7dbb61))
+* **wrtag:** support glob patterns in `keep-file` ([#248](https://github.com/sentriz/wrtag/issues/248)) ([84ebec6](https://github.com/sentriz/wrtag/commit/84ebec69b4220c8f5422bc7f5aee67cef6eb4f2c))
+
+
+### Bug Fixes
+
+* **coverparse:** never use a spectrogram as the cover ([#268](https://github.com/sentriz/wrtag/issues/268)) ([69e4246](https://github.com/sentriz/wrtag/commit/69e4246b3219bb6d8773739fea9108c8161c6963))
+* **coverparse:** only match art type keywords at word start ([#257](https://github.com/sentriz/wrtag/issues/257)) ([0de96df](https://github.com/sentriz/wrtag/commit/0de96dfc568eb59cf0af711346692985b0946f63))
+* **docker:** set GOARM from target variant for arm/v6 images ([e8d3978](https://github.com/sentriz/wrtag/commit/e8d39780383aa755894b03fd0f678434aeaae7c8)), closes [#263](https://github.com/sentriz/wrtag/issues/263)
+* **lyrics:** read every genius lyrics container and skip the page header ([#269](https://github.com/sentriz/wrtag/issues/269)) ([aed6a30](https://github.com/sentriz/wrtag/commit/aed6a30f105182a698d2ca549093e6e60494cfd7))
+* **metadata:** detect the image MIME type in image-write when -mime-type is not set ([e5edc54](https://github.com/sentriz/wrtag/commit/e5edc547d672b0292c71aa3ccd48010c114d6a6f)), closes [#260](https://github.com/sentriz/wrtag/issues/260)
+* **musicbrainz:** request work relations ([3676113](https://github.com/sentriz/wrtag/commit/3676113dd833994222ac04e4341855da02f48894)), closes [#46](https://github.com/sentriz/wrtag/issues/46)
+* **wrtag:** count bytes instead of runes for filename trimming ([#258](https://github.com/sentriz/wrtag/issues/258)) ([01adb54](https://github.com/sentriz/wrtag/commit/01adb54243f45dd9f51855979f2d145b624e0b95))
+* **wrtag:** refuse a release whose tracks map to the same path ([#259](https://github.com/sentriz/wrtag/issues/259)) ([ea153dc](https://github.com/sentriz/wrtag/commit/ea153dc129a6cdb6fced197d9150a8b212fe2c8d))
+* **wrtag:** stop dry runs reporting moved tracks and existing covers as extra files ([59add2c](https://github.com/sentriz/wrtag/commit/59add2c7fdd3fe683029d54b92b0510615434f41))
+* **wrtagweb:** update lint ([c397df3](https://github.com/sentriz/wrtag/commit/c397df32ed18542eecada39e361e802993da8da8))
+
 ## [0.34.0](https://github.com/sentriz/wrtag/compare/v0.33.0...v0.34.0) (2026-08-24)
 
 
