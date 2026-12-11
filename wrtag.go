@@ -117,7 +117,7 @@ func ProcessDir(
 		srcDir = dir
 	}
 
-	cover, pathTags, err := ReadReleaseDir(srcDir)
+	cover, originFile, pathTags, err := ReadReleaseDir(srcDir)
 	if err != nil {
 		return nil, fmt.Errorf("read dir: %w", err)
 	}
@@ -144,12 +144,6 @@ func ProcessDir(
 		CatalogueNum:     normtag.Get(searchTags, normtag.CatalogueNum),
 		Barcode:          normtag.Get(searchTags, normtag.Barcode),
 		NumTracks:        len(pathTags),
-	}
-
-	// parse https://github.com/x1ppy/gazelle-origin files, if one exists
-	originFile, err := originfile.Find(srcDir)
-	if err != nil {
-		return nil, fmt.Errorf("find origin file: %w", err)
 	}
 
 	if mbid == "" {
@@ -371,16 +365,16 @@ type PathTags struct {
 }
 
 // ReadReleaseDir reads a directory containing music files and extracts tags from each file.
-// It returns the path to the cover image (if found) and a slice of PathTags for each audio file.
-// Files are sorted by disc number, directory, track number, and finally path.
-func ReadReleaseDir(dirPath string) (string, []PathTags, error) {
+// It returns the path to the cover image (if found), the parsed origin file (if found), and a slice of PathTags for
+// each audio file. Files are sorted by disc number, directory, track number, and finally path.
+func ReadReleaseDir(dirPath string) (string, *originfile.OriginFile, []PathTags, error) {
 	mainPaths, err := fileutil.GlobDir(dirPath, "*")
 	if err != nil {
-		return "", nil, fmt.Errorf("glob dir: %w", err)
+		return "", nil, nil, fmt.Errorf("glob dir: %w", err)
 	}
 	discPaths, err := fileutil.GlobDir(dirPath, "*/*") // recurse once for any disc1/ disc2/ dirs
 	if err != nil {
-		return "", nil, fmt.Errorf("glob dir for discs: %w", err)
+		return "", nil, nil, fmt.Errorf("glob dir for discs: %w", err)
 	}
 
 	var cover string
@@ -396,7 +390,7 @@ func ReadReleaseDir(dirPath string) (string, []PathTags, error) {
 		if tags.CanRead(path) {
 			tags, err := tags.ReadTags(path)
 			if err != nil {
-				return "", nil, fmt.Errorf("read track: %w", err)
+				return "", nil, nil, fmt.Errorf("read track: %w", err)
 			}
 			pathTags = append(pathTags, PathTags{
 				Path: path,
@@ -407,7 +401,13 @@ func ReadReleaseDir(dirPath string) (string, []PathTags, error) {
 	}
 
 	if len(pathTags) == 0 {
-		return "", nil, ErrNoTracks
+		return "", nil, nil, ErrNoTracks
+	}
+
+	// parse https://github.com/x1ppy/gazelle-origin files, if one exists
+	originFile, err := originfile.Find(dirPath)
+	if err != nil {
+		return "", nil, nil, fmt.Errorf("find origin file: %w", err)
 	}
 
 	{
@@ -418,10 +418,8 @@ func ReadReleaseDir(dirPath string) (string, []PathTags, error) {
 		for _, pt := range pathTags {
 			discDirs[filepath.Dir(pt.Path)] = struct{}{}
 		}
-		if len(discDirs) == 1 && filepath.Dir(pathTags[0].Path) != filepath.Clean(dirPath) {
-			if origin, err := originfile.Find(dirPath); err != nil || origin == nil {
-				return "", nil, fmt.Errorf("validate tree: %w", ErrNoTracks)
-			}
+		if originFile == nil && len(discDirs) == 1 && filepath.Dir(pathTags[0].Path) != filepath.Clean(dirPath) {
+			return "", nil, nil, fmt.Errorf("validate tree: %w", ErrNoTracks)
 		}
 	}
 
@@ -438,7 +436,7 @@ func ReadReleaseDir(dirPath string) (string, []PathTags, error) {
 			}
 		}
 		if !haveNum && !havePath {
-			return "", nil, fmt.Errorf("no track numbers or numbers in filenames present: %w", ErrNotSortable)
+			return "", nil, nil, fmt.Errorf("no track numbers or numbers in filenames present: %w", ErrNotSortable)
 		}
 	}
 
@@ -451,7 +449,7 @@ func ReadReleaseDir(dirPath string) (string, []PathTags, error) {
 		)
 	})
 
-	return cover, pathTags, nil
+	return cover, originFile, pathTags, nil
 }
 
 // DestDir generates the destination directory path for a release based on the given path format.
