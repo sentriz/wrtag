@@ -15,6 +15,7 @@ import (
 
 var geniusBaseURL = `https://genius.com`
 var geniusSelectContent = cascadia.MustCompile(`div[class^="Lyrics__Container-"]`)
+var geniusSelectExclude = cascadia.MustCompile(`[data-exclude-from-selection="true"]`)
 var geniusEsc = strings.NewReplacer(
 	" ", "-",
 	"&", "and",
@@ -67,16 +68,15 @@ func (g *Genius) Search(ctx context.Context, artist, song string, duration time.
 	}
 
 	var out strings.Builder
-	findDocumentText(cascadia.Query(node, geniusSelectContent), &out)
-
-	outStr := out.String()
-	outStr = strings.TrimSpace(outStr)
-
-	if strings.Contains(outStr, "This song is an instrumental") {
-		return "", nil
+	for _, container := range cascadia.QueryAll(node, geniusSelectContent) {
+		for _, excluded := range cascadia.QueryAll(container, geniusSelectExclude) {
+			excluded.Parent.RemoveChild(excluded)
+		}
+		findDocumentText(container, &out)
+		out.WriteString("\n")
 	}
 
-	return outStr, nil
+	return strings.TrimSpace(out.String()), nil
 }
 
 func (g *Genius) String() string {
