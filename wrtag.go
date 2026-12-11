@@ -88,10 +88,19 @@ type Config struct {
 	KeepFiles             map[string]struct{}
 	Addons                []addon.Addon
 	CoverSources          []musicbrainz.CoverSource
-	UpgradeCover          bool
+	CoverUpgrade          CoverUpgrade
 	MaxCoverSize          int64
 	FileMode              os.FileMode
 }
+
+// CoverUpgrade defines when cover art is fetched from the Cover Art Archive.
+type CoverUpgrade string
+
+const (
+	CoverUpgradeMissing CoverUpgrade = "missing"
+	CoverUpgradeAlways  CoverUpgrade = "always"
+	CoverUpgradeNever   CoverUpgrade = "never"
+)
 
 // ProcessDir processes a music directory by looking up metadata on MusicBrainz and
 // either moving, copying, or reflinking the files to a new location with proper tags.
@@ -232,7 +241,7 @@ func ProcessDir(
 	}
 
 	var coverTmp string
-	if cover == "" || cfg.UpgradeCover {
+	if cfg.CoverUpgrade != CoverUpgradeNever && (cover == "" || cfg.CoverUpgrade == CoverUpgradeAlways) {
 		if !op.CanModifyDest() {
 			slog.InfoContext(ctx, "fetch cover")
 		} else {
