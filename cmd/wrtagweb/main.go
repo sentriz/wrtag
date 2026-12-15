@@ -582,6 +582,13 @@ func jobNotificationMessage(publicURL string, job Job) string {
 		job.Operation, status, job.SourcePath, url)
 }
 
+// needs the standalone tailwindcss v4 cli on PATH, for example
+//
+//	yay -S tailwindcss-bin
+//	nix profile install nixpkgs#tailwindcss_4
+//	curl -sLo ~/.local/bin/tailwindcss https://github.com/tailwindlabs/tailwindcss/releases/latest/download/tailwindcss-linux-x64 && chmod +x ~/.local/bin/tailwindcss
+//
+//go:generate tailwindcss --input style.css --output dist/style.css --minify
 //go:embed *.gohtml dist/*
 var ui embed.FS
 var uiTmpl = htmltemplate.Must(

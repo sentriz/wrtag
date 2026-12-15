@@ -10,7 +10,7 @@
   hx-put="/jobs/{{ .ID }}"
   hx-target:inherited="#job-{{ .ID }}"
   hx-indicator="this"
-  class="w-max sm:w-auto shadow-sm {{ template "job-colour" .Status }} {{ if eq .Status "in-progress" }}in-progress{{ end }}"
+  class="w-max sm:w-auto shadow-xs {{ template "job-colour" .Status }} {{ if eq .Status "in-progress" }}in-progress{{ end }}"
 >
   <div class="p-3 cursor-pointer flex justify-between items-center">
     <span>{{ .Operation }} path <a class="italic break-all" href="{{ .SourcePath | file | url }}">{{ .SourcePath }}</a></span>
@@ -109,20 +109,8 @@ origin file info
     <link rel="icon" href="dist/favicon.svg" sizes="any" type="image/svg+xml">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="htmx-config" content='{"defaultSwap":"outerMorph"}'>
-    <script src="dist/tailwind.js"></script>
+    <link rel="stylesheet" href="dist/style.css">
     <script src="dist/htmx.js"></script>
-
-    <style type="text/tailwindcss">
-      @layer base {
-        a { @apply font-normal text-blue-600; }
-        button { @apply font-normal text-blue-700; }
-        input[type=text] { @apply outline outline-1 outline-gray-100 rounded-sm; }
-      }
-      @layer utilities {
-        .htmx-request { @apply animate-pulse opacity-80 pointer-events-none; }
-        .in-progress { @apply animate-pulse opacity-80; }
-      }
-    </style>
     <script type="module">
       const modal = htmx.find("#modal")
       modal.addEventListener("click", (e) => {
@@ -184,7 +172,7 @@ origin file info
             <label>reflink</label>
           </fieldset>
         </span>
-        <input name="path" list="path-dirs" placeholder="/mnt/media/music/The Fall - Dragnet" class="flex-1 min-w-0 max-w-[500px] border px-3 py-1 shadow-sm"
+        <input name="path" list="path-dirs" placeholder="/mnt/media/music/The Fall - Dragnet" class="flex-1 min-w-0 max-w-[500px] border px-3 py-1 shadow-xs"
           hx-get="/dirs"
           hx-trigger="keyup changed delay:100ms"
           hx-target="#path-dirs"
@@ -205,14 +193,14 @@ origin file info
       class="contents"
     >
       <div class="grid grid-cols-2 w-full sm:flex sm:w-auto gap-3">
-        <input id="job-search" type="search" name="search" value="{{ .Search }}" placeholder="filter jobs" autocomplete="off" class="col-span-2 border px-3 py-1 shadow-sm" />
-        <select id="job-filter" name="filter" class="col-span-1 border px-3 py-1 shadow-sm" autocomplete="off">
+        <input id="job-search" type="search" name="search" value="{{ .Search }}" placeholder="filter jobs" autocomplete="off" class="col-span-2 border px-3 py-1 shadow-xs" />
+        <select id="job-filter" name="filter" class="col-span-1 border px-3 py-1 shadow-xs" autocomplete="off">
           <option {{ if eq .Filter "" }}selected{{ end }} value="">any status</option>
           <option {{ if eq .Filter "needs-input" }}selected{{ end }} value="needs-input">needs input</option>
           <option {{ if eq .Filter "error" }}selected{{ end }} value="error">error</option>
           <option {{ if eq .Filter "complete" }}selected{{ end }} value="complete">complete</option>
         </select>
-        <select id="job-page" name="page" {{ if eq $.PageCount 1 }}disabled{{ end }} autocomplete="off" class="col-span-1 border px-3 py-1 shadow-sm">
+        <select id="job-page" name="page" {{ if eq $.PageCount 1 }}disabled{{ end }} autocomplete="off" class="col-span-1 border px-3 py-1 shadow-xs">
           {{ range $i := rangeN .PageCount  }}
             <option {{ if eq $.Page $i }}selected{{ end }} value="{{ $i }}">page {{ add $i 1 }}</option>
           {{ end }}

@@ -1,0 +1,54 @@
+@import "tailwindcss" source(none);
+@source "./*.gohtml";
+
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--color-gray-200, currentColor);
+  }
+
+  input {
+    background-color: var(--color-white);
+  }
+
+  input::placeholder {
+    color: var(--color-gray-400);
+  }
+
+  dialog {
+    margin: auto;
+  }
+
+  td {
+    padding-block: 1px;
+  }
+
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+
+  a {
+    @apply font-normal text-blue-600;
+  }
+
+  button {
+    @apply font-normal text-blue-700;
+  }
+
+  input[type="text"] {
+    @apply outline outline-1 outline-gray-100 rounded-xs;
+  }
+}
+
+@layer utilities {
+  .htmx-request {
+    @apply animate-pulse opacity-80 pointer-events-none;
+  }
+
+  .in-progress {
+    @apply animate-pulse opacity-80;
+  }
+}
