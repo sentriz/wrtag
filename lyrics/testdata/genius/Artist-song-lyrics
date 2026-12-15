@@ -1,0 +1,11 @@
+<!DOCTYPE html>
+<html>
+<head><title>Artist – Song Lyrics | Genius Lyrics</title></head>
+<body>
+<div class="SongHeader__Container-sc-1b7f377c-0"><h1>Song</h1></div>
+<div id="lyrics-root">
+<div data-lyrics-container="true" class="Lyrics__Container-sc-1ynbvzw-1 kUgSbL">[Verse 1: <a rel="noopener" href="https://genius.com/artists/Artist">Artist</a>]<br/>Line 1<br/><a href="/1/Artist-song/Line-2" class="ReferentFragmentdesktop__ClickTarget-sc-110r0d9-0 cesxpW"><span class="ReferentFragmentdesktop__Highlight-sc-110r0d9-1 jAzSMw">Line 2</span></a><br/>Line 3<br/>Line 4</div>
+</div>
+<div class="LyricsFooter__Container-sc-1ffc797a-0">Footer</div>
+</body>
+</html>
