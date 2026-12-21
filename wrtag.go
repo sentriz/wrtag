@@ -362,7 +362,7 @@ func releaseTracks(media []musicbrainz.Media) []releaseTrack {
 
 	tracks := make([]releaseTrack, 0, numTracks)
 	for _, media := range media {
-		if strings.Contains(media.Format, "DVD") || strings.Contains(media.Format, "Blu-ray") {
+		if !isAudioMedia(media) {
 			// not supported for now
 			continue
 		}
@@ -373,10 +373,7 @@ func releaseTracks(media []musicbrainz.Media) []releaseTrack {
 			})
 		}
 		for _, track := range media.Tracks {
-			if track.Recording.Video {
-				continue
-			}
-			if track.Title == "[data track]" {
+			if !isAudioTrack(track) {
 				continue
 			}
 			tracks = append(tracks, releaseTrack{
@@ -387,6 +384,27 @@ func releaseTracks(media []musicbrainz.Media) []releaseTrack {
 	}
 	return tracks
 }
+
+func isAudioMedia(media musicbrainz.Media) bool {
+	return !strings.Contains(media.Format, "DVD") && !strings.Contains(media.Format, "Blu-ray")
+}
+
+func isAudioTrack(track musicbrainz.Track) bool {
+	return !track.Recording.Video && track.Title != "[data track]"
+}
+
+// audioTrackTotal counts the tracks of a medium that become files, so that an
+// enhanced CD with two songs, a video and a data track gets a total of 2
+func audioTrackTotal(media *musicbrainz.Media) int {
+	total := media.TrackCount
+	for _, track := range media.Tracks {
+		if !isAudioTrack(track) {
+			total--
+		}
+	}
+	return total
+}
+
 
 // PathTags associates a file path with its tags.
 type PathTags struct {
@@ -589,7 +607,7 @@ func WriteRelease(
 	normtag.Set(t, normtag.Genre, trimZero(cmp.Or(genreNames...))...)
 	normtag.Set(t, normtag.Genres, trimZero(genreNames...)...)
 	normtag.Set(t, normtag.TrackNumber, trimZero(strconv.Itoa(trk.Position))...)
-	normtag.Set(t, normtag.TrackTotal, trimZero(strconv.Itoa(media.TrackCount))...)
+	normtag.Set(t, normtag.TrackTotal, trimZero(strconv.Itoa(audioTrackTotal(media)))...)
 	normtag.Set(t, normtag.DiscNumber, trimZero(strconv.Itoa(media.Position))...)
 	normtag.Set(t, normtag.DiscTotal, trimZero(strconv.Itoa(len(release.Media)))...)
 	normtag.Set(t, normtag.DiscSubtitle, trimZero(media.Title)...)

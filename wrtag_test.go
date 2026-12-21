@@ -5,6 +5,9 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"go.senan.xyz/wrtag/musicbrainz"
+	"go.senan.xyz/wrtag/tags/normtag"
 )
 
 // ⚠️ Note, core wrtag functionality is tested from ./cmd/wrtag/
@@ -170,4 +173,25 @@ func TestReflinkCanModifyDest(t *testing.T) {
 
 	dryRunReflink := NewReflink(true)
 	assert.False(t, dryRunReflink.CanModifyDest())
+}
+
+func TestWriteReleaseTrackTotalCountsOnlyAudio(t *testing.T) {
+	t.Parallel()
+
+	// an enhanced CD: two songs, a video and a data track, then a DVD
+	video := musicbrainz.Track{Title: "The Video", Position: 3}
+	video.Recording.Video = true
+	cd := musicbrainz.Media{Position: 1, Format: "Enhanced CD", TrackCount: 4, Tracks: []musicbrainz.Track{
+		{Title: "One", Position: 1},
+		{Title: "Two", Position: 2},
+		video,
+		{Title: "[data track]", Position: 4},
+	}}
+	dvd := musicbrainz.Media{Position: 2, Format: "DVD-Video", TrackCount: 1, Tracks: []musicbrainz.Track{{Title: "Live", Position: 1}}}
+	release := &musicbrainz.Release{Title: "Album", Media: []musicbrainz.Media{cd, dvd}}
+
+	tags := map[string][]string{}
+	WriteRelease(tags, release, musicbrainz.LabelInfo{}, nil, &release.Media[0], &release.Media[0].Tracks[0])
+	assert.Equal(t, "2", normtag.Get(tags, normtag.TrackTotal))
+	assert.Equal(t, "2", normtag.Get(tags, normtag.DiscTotal)) // DISCNUMBER keeps the DVD's place
 }
