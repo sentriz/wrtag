@@ -525,7 +525,22 @@ func AnyLabelInfo(release *Release) LabelInfo {
 
 type AnyTime struct {
 	time.Time
+	text string // as MusicBrainz wrote it, such as "2003" or "2003-05"
 }
+
+// DateString is the date in the precision MusicBrainz knows it: "2003",
+// "2003-05" or "2003-05-17". A year alone is not the first of January
+func (at AnyTime) DateString() string {
+	if at.IsZero() {
+		return ""
+	}
+	if partialDateExpr.MatchString(at.text) {
+		return at.text
+	}
+	return at.Format(time.DateOnly)
+}
+
+var partialDateExpr = regexp.MustCompile(`^\d{4}(-\d{2}){0,2}$`)
 
 func (at *AnyTime) UnmarshalJSON(data []byte) error {
 	var str string
@@ -535,6 +550,7 @@ func (at *AnyTime) UnmarshalJSON(data []byte) error {
 	if str == "" {
 		return nil
 	}
+	at.text = str
 	var err error
 	at.Time, err = dateparse.ParseAny(str)
 	if err != nil {

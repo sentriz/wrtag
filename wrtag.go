@@ -506,12 +506,6 @@ func WriteRelease(
 	release *musicbrainz.Release, labelInfo musicbrainz.LabelInfo, genres []musicbrainz.Genre,
 	media *musicbrainz.Media, trk *musicbrainz.Track,
 ) {
-	formatDate := func(d time.Time) string {
-		if d.IsZero() {
-			return ""
-		}
-		return d.Format(time.DateOnly)
-	}
 	formatBool := func(b bool) string {
 		if !b {
 			return ""
@@ -567,8 +561,8 @@ func WriteRelease(
 	normtag.Set(t, normtag.AlbumArtists, trimZero(musicbrainz.ArtistsNames(release.Artists)...)...)
 	normtag.Set(t, normtag.AlbumArtistCredit, trimZero(musicbrainz.ArtistsCreditString(release.Artists))...)
 	normtag.Set(t, normtag.AlbumArtistsCredit, trimZero(musicbrainz.ArtistsCreditNames(release.Artists)...)...)
-	normtag.Set(t, normtag.Date, trimZero(formatDate(release.Date.Time))...)
-	normtag.Set(t, normtag.OriginalDate, trimZero(formatDate(release.ReleaseGroup.FirstReleaseDate.Time))...)
+	normtag.Set(t, normtag.Date, trimZero(release.Date.DateString())...)
+	normtag.Set(t, normtag.OriginalDate, trimZero(release.ReleaseGroup.FirstReleaseDate.DateString())...)
 	normtag.Set(t, normtag.MediaFormat, trimZero(release.Media[0].Format)...)
 	normtag.Set(t, normtag.Label, trimZero(labelInfo.Label.Name)...)
 	normtag.Set(t, normtag.CatalogueNum, trimZero(labelInfo.CatalogNumber)...)
