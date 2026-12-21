@@ -1,10 +1,14 @@
 package musicbrainz
 
 import (
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"golang.org/x/time/rate"
 )
 
 func TestUUID(t *testing.T) {
@@ -86,4 +90,24 @@ func TestReleaseOrGroupEnTitle(t *testing.T) {
 	release.ReleaseGroup.Title = "二度寝"
 	release.ReleaseGroup.Aliases = []Alias{{Name: "Nidone", Locale: "en"}}
 	assert.Equal(t, "Nidone", ReleaseOrGroupEnTitle(release))
+}
+
+func TestSearchReleases(t *testing.T) {
+	t.Parallel()
+
+	var limit string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		limit = r.URL.Query().Get("limit")
+		fmt.Fprint(w, `{"releases": [{"id": "a", "score": 100}, {"id": "", "score": 90}, {"id": "b", "score": 80}]}`)
+	}))
+	t.Cleanup(srv.Close)
+	client := &MBClient{BaseURL: srv.URL, HTTPClient: srv.Client(), Limiter: rate.NewLimiter(rate.Inf, 1)}
+
+	hits, err := client.SearchReleases(t.Context(), ReleaseQuery{Release: "album"}, 5)
+	require.NoError(t, err)
+	assert.Equal(t, "5", limit)
+	assert.Equal(t, []ReleaseHit{{ID: "a", Score: 100}, {ID: "b", Score: 80}}, hits)
+
+	_, err = client.SearchReleases(t.Context(), ReleaseQuery{}, 5)
+	assert.ErrorIs(t, err, ErrNoResults)
 }

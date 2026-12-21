@@ -72,6 +72,30 @@ func (c *MBClient) SearchRelease(ctx context.Context, q ReleaseQuery) (*Release,
 		return release, nil
 	}
 
+	hits, err := c.SearchReleases(ctx, q, 1)
+	if err != nil {
+		return nil, err
+	}
+	releaseKey := hits[0]
+
+	release, err := c.GetRelease(ctx, releaseKey.ID)
+	if err != nil {
+		return nil, fmt.Errorf("get release by mbid %s: %w", releaseKey.ID, err)
+	}
+
+	return release, nil
+}
+
+// ReleaseHit is one release a search found, with the search's own score (0 to 100)
+type ReleaseHit struct {
+	ID    string `json:"id"`
+	Score int    `json:"score"`
+}
+
+// SearchReleases returns up to limit releases for the query, best first, so a
+// caller can compare more than the first one with its files. ErrNoResults when
+// there are none
+func (c *MBClient) SearchReleases(ctx context.Context, q ReleaseQuery, limit int) ([]ReleaseHit, error) {
 	// https://beta.musicbrainz.org/doc/MusicBrainz_API/Search#Release
 
 	var params []string
@@ -113,7 +137,7 @@ func (c *MBClient) SearchRelease(ctx context.Context, q ReleaseQuery) (*Release,
 
 	urlV := url.Values{}
 	urlV.Set("fmt", "json")
-	urlV.Set("limit", "1")
+	urlV.Set("limit", strconv.Itoa(limit))
 	urlV.Set("query", queryStr)
 
 	url, _ := url.Parse(joinPath(c.BaseURL, "release"))
@@ -121,25 +145,16 @@ func (c *MBClient) SearchRelease(ctx context.Context, q ReleaseQuery) (*Release,
 	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, url.String(), nil)
 
 	var sr struct {
-		Releases []struct {
-			ID    string `json:"id"`
-			Score int    `json:"score"`
-		} `json:"releases"`
+		Releases []ReleaseHit `json:"releases"`
 	}
 	if err := c.request(ctx, req, &sr); err != nil {
 		return nil, fmt.Errorf("request release: %w", err)
 	}
-	if len(sr.Releases) == 0 || sr.Releases[0].ID == "" {
+	hits := slices.DeleteFunc(sr.Releases, func(h ReleaseHit) bool { return h.ID == "" })
+	if len(hits) == 0 {
 		return nil, ErrNoResults
 	}
-	releaseKey := sr.Releases[0]
-
-	release, err := c.GetRelease(ctx, releaseKey.ID)
-	if err != nil {
-		return nil, fmt.Errorf("get release by mbid %s: %w", releaseKey.ID, err)
-	}
-
-	return release, nil
+	return hits, nil
 }
 
 func (c *MBClient) request(ctx context.Context, r *http.Request, dest any) error {
