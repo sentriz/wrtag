@@ -569,7 +569,7 @@ func WriteRelease(
 	normtag.Set(t, normtag.AlbumArtistsCredit, trimZero(musicbrainz.ArtistsCreditNames(release.Artists)...)...)
 	normtag.Set(t, normtag.Date, trimZero(formatDate(release.Date.Time))...)
 	normtag.Set(t, normtag.OriginalDate, trimZero(formatDate(release.ReleaseGroup.FirstReleaseDate.Time))...)
-	normtag.Set(t, normtag.MediaFormat, trimZero(release.Media[0].Format)...)
+	normtag.Set(t, normtag.MediaFormat, trimZero(firstMediaFormat(release))...)
 	normtag.Set(t, normtag.Label, trimZero(labelInfo.Label.Name)...)
 	normtag.Set(t, normtag.CatalogueNum, trimZero(labelInfo.CatalogNumber)...)
 	normtag.Set(t, normtag.Barcode, trimZero(release.Barcode)...)
@@ -699,7 +699,7 @@ func DiffRelease(weights DiffWeights, release *musicbrainz.Release, tracks []mus
 			diff(weight("label"), "label", normtag.Get(tf, normtag.Label), labelInfo.Label.Name),
 			diff(weight("catalogue num"), "catalogue num", normtag.Get(tf, normtag.CatalogueNum), labelInfo.CatalogNumber),
 			diff(weight("barcode"), "barcode", normtag.Get(tf, normtag.Barcode), release.Barcode),
-			diff(weight("media format"), "media format", normtag.Get(tf, normtag.MediaFormat), release.Media[0].Format),
+			diff(weight("media format"), "media format", normtag.Get(tf, normtag.MediaFormat), firstMediaFormat(release)),
 		)
 	}
 
@@ -1344,4 +1344,13 @@ func lockPaths(paths ...string) func() {
 	return func() {
 		trlock.UnlockMany(keys...)
 	}
+}
+
+// firstMediaFormat is the format of the first medium, or "" for a release
+// musicbrainz knows no media of yet
+func firstMediaFormat(release *musicbrainz.Release) string {
+	if len(release.Media) == 0 {
+		return ""
+	}
+	return release.Media[0].Format
 }
