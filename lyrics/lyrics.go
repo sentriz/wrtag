@@ -1,5 +1,5 @@
 // Package lyrics provides functionality for fetching song lyrics from various sources.
-// It supports multiple lyrics providers including LRCLib, Genius, and Musixmatch.
+// It supports multiple lyrics providers including LRCLib, lrc.red, lrcmux, Unison, Genius, and Musixmatch.
 package lyrics
 
 import (
@@ -32,6 +32,12 @@ func NewSource(name string) (Source, error) {
 		return &Musixmatch{browserClient, rate.NewLimiter(rate.Every(500*time.Millisecond), 1)}, nil
 	case "lrclib":
 		return &LRCLib{&http.Client{}, rate.NewLimiter(rate.Every(time.Minute/180), 1)}, nil
+	case "lrcred":
+		return &LRCRed{redBaseURL, &http.Client{}, rate.NewLimiter(rate.Every(500*time.Millisecond), 1)}, nil
+	case "lrcmux":
+		return &Lrcmux{lrcmuxBaseURL, &http.Client{}, rate.NewLimiter(rate.Every(500*time.Millisecond), 1)}, nil
+	case "unison":
+		return &Unison{unisonBaseURL, &http.Client{}, rate.NewLimiter(rate.Every(500*time.Millisecond), 1)}, nil
 	default:
 		return nil, errors.New("unknown source")
 	}
