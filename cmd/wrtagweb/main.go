@@ -73,7 +73,7 @@ func main() {
 		publicURL           = flag.String("web-public-url", "", "Public URL for web interface (optional)")
 		numWorkers          = flag.Int("web-num-workers", max(runtime.NumCPU()/4, 1), "Number of directories to process concurrently")
 	)
-	wrtagflag.Parse()
+	wrtagflag.Parse(cfg)
 
 	if cfg.PathFormat.Root() == "" {
 		slog.Error("no path-format configured")

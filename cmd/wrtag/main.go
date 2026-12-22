@@ -37,6 +37,7 @@ func init() {
 		fmt.Fprintf(flag.Output(), "Usage:\n")
 		fmt.Fprintf(flag.Output(), "  $ %s [<options>] move|copy|reflink [<operation options>] <path>\n", flag.Name())
 		fmt.Fprintf(flag.Output(), "  $ %s [<options>] sync [<sync options>] <path>...\n", flag.Name())
+		fmt.Fprintf(flag.Output(), "  $ %s [<options>] mbupdate [<mbupdate options>] [<path>...]\n", flag.Name())
 		fmt.Fprintf(flag.Output(), "\n")
 		fmt.Fprintf(flag.Output(), "Options:\n")
 		flag.PrintDefaults()
@@ -46,6 +47,7 @@ func init() {
 		fmt.Fprintf(flag.Output(), "  $ %s copy -h\n", flag.Name())
 		fmt.Fprintf(flag.Output(), "  $ %s reflink -h\n", flag.Name())
 		fmt.Fprintf(flag.Output(), "  $ %s sync -h\n", flag.Name())
+		fmt.Fprintf(flag.Output(), "  $ %s mbupdate -h\n", flag.Name())
 	}
 }
 
@@ -57,7 +59,7 @@ func main() {
 		notifs              = wrtagflag.Notifications()
 		researchLinkQuerier = wrtagflag.ResearchLinks()
 	)
-	wrtagflag.Parse()
+	wrtagflag.Parse(cfg)
 
 	if flag.NArg() == 0 {
 		slog.Error("no command provided")
@@ -108,6 +110,37 @@ func main() {
 		}
 
 		if err := runOperation(ctx, cfg, researchLinkQuerier, op, dir, importCondition, *useMBID); err != nil {
+			slog.Error("running", "command", command, "err", err)
+			return
+		}
+
+	case "mbupdate":
+		flag := flag.NewFlagSet(command, flag.ExitOnError)
+		var (
+			remove = flag.Bool("remove", false, "Remove collection releases that are not in the library")
+			dryRun = flag.Bool("dry-run", false, "Show collection changes without applying them")
+		)
+		flag.Parse(args)
+
+		var dirs []string
+		if args := flag.Args(); len(args) > 0 {
+			dirs = append(dirs, args...)
+		} else if root := cfg.PathFormat.Root(); root != "" {
+			dirs = append(dirs, root)
+		}
+		for i := range dirs {
+			var err error
+			dirs[i], err = filepath.Abs(dirs[i])
+			if err != nil {
+				slog.Error("making path abs", "err", err)
+				return
+			}
+		}
+
+		ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer cancel()
+
+		if err := runMBUpdate(ctx, cfg, dirs, *remove, *dryRun); err != nil {
 			slog.Error("running", "command", command, "err", err)
 			return
 		}
