@@ -125,12 +125,51 @@ func ProcessDir(
 		srcDir = dir
 	}
 
-	cover, originFile, pathTags, err := ReadReleaseDir(srcDir)
+	cover, originFile, pathTags, err := readReleaseDir(srcDir)
 	if err != nil {
 		return nil, fmt.Errorf("read dir: %w", err)
 	}
-	if len(pathTags) == 0 {
-		return nil, ErrNoTracks
+
+	releaseCtx := addon.Release{
+		Dir:    srcDir,
+		Tracks: make([]addon.Track, 0, len(pathTags)),
+	}
+	for _, pt := range pathTags {
+		releaseCtx.Tracks = append(releaseCtx.Tracks, addon.Track{
+			SourcePath: pt.Path,
+			Tags:       pt.Tags,
+		})
+	}
+
+	for _, addn := range cfg.Addons {
+		enricher, ok := addn.(addon.MatchEnricher)
+		if !ok {
+			continue
+		}
+		if err := enricher.EnrichRelease(ctx, &releaseCtx); err != nil {
+			return nil, fmt.Errorf("enrich release: %w", err)
+		}
+	}
+	if len(releaseCtx.Tracks) != len(pathTags) {
+		return nil, fmt.Errorf("enrich release: track count changed from %d to %d", len(pathTags), len(releaseCtx.Tracks))
+	}
+	for i := range pathTags {
+		pathTags[i] = PathTags{
+			Path: releaseCtx.Tracks[i].SourcePath,
+			Tags: releaseCtx.Tracks[i].Tags,
+		}
+	}
+
+	if err := validateReleaseDirSortable(pathTags); err != nil {
+		return nil, fmt.Errorf("read dir: %w", err)
+	}
+	sortReleaseDir(pathTags)
+
+	// Keep the release context aligned with the sorted tracks.
+	for i := range pathTags {
+		releaseCtx.Tracks[i].SourcePath = pathTags[i].Path
+		releaseCtx.Tracks[i].DestPath = ""
+		releaseCtx.Tracks[i].Tags = pathTags[i].Tags
 	}
 
 	searchTags := pathTags[0].Tags
@@ -265,6 +304,7 @@ func ProcessDir(
 		if err := op.ProcessPath(ctx, dc, pt.Path, destPath, cfg.FileMode); err != nil {
 			return nil, fmt.Errorf("process path %q: %w", filepath.Base(pt.Path), err)
 		}
+		releaseCtx.Tracks[i].DestPath = destPath
 
 		var destTags = map[string][]string{}
 		WriteRelease(destTags, release, labelInfo, genres, &rt.media, &rt.track)
@@ -303,8 +343,14 @@ func ProcessDir(
 
 	// process addons with new files
 	if op.CanModifyDest() {
-		for _, addon := range cfg.Addons {
-			if err := addon.ProcessRelease(ctx, destCover, destPaths); err != nil {
+		for _, addn := range cfg.Addons {
+			var err error
+			if cp, ok := addn.(addon.ContextProcessor); ok {
+				err = cp.ProcessReleaseContext(ctx, &releaseCtx, destCover)
+			} else {
+				err = addn.ProcessRelease(ctx, destCover, destPaths)
+			}
+			if err != nil {
 				return nil, fmt.Errorf("process addon: %w", err)
 			}
 		}
@@ -401,6 +447,18 @@ type PathTags struct {
 // It returns the path to the cover image (if found), the parsed origin file (if found), and a slice of PathTags for
 // each audio file. Files are sorted by disc number, directory, track number, and finally path.
 func ReadReleaseDir(dirPath string) (string, *originfile.OriginFile, []PathTags, error) {
+	cover, originFile, pathTags, err := readReleaseDir(dirPath)
+	if err != nil {
+		return "", nil, nil, err
+	}
+	if err := validateReleaseDirSortable(pathTags); err != nil {
+		return "", nil, nil, err
+	}
+	sortReleaseDir(pathTags)
+	return cover, originFile, pathTags, nil
+}
+
+func readReleaseDir(dirPath string) (string, *originfile.OriginFile, []PathTags, error) {
 	mainPaths, err := fileutil.GlobDir(dirPath, "*")
 	if err != nil {
 		return "", nil, nil, fmt.Errorf("glob dir: %w", err)
@@ -456,23 +514,31 @@ func ReadReleaseDir(dirPath string) (string, *originfile.OriginFile, []PathTags,
 		}
 	}
 
-	if len(pathTags) >= 2 {
-		// validate that we have track numbers, or track numbers in filenames to sort on. if we don't any
-		// then releases that consist only of untitled tracks may get mixed up
-		var haveNum, havePath = true, true
-		for _, pt := range pathTags {
-			if haveNum && normtag.Get(pt.Tags, normtag.TrackNumber) == "" {
-				haveNum = false
-			}
-			if havePath && !strings.ContainsFunc(filepath.Base(pt.Path), func(r rune) bool { return '0' <= r && r <= '9' }) {
-				havePath = false
-			}
-		}
-		if !haveNum && !havePath {
-			return "", nil, nil, fmt.Errorf("no track numbers or numbers in filenames present: %w", ErrNotSortable)
-		}
+	return cover, originFile, pathTags, nil
+}
+
+func validateReleaseDirSortable(pathTags []PathTags) error {
+	if len(pathTags) < 2 {
+		return nil
 	}
 
+	var haveNum, havePath = true, true
+	for _, pt := range pathTags {
+		if haveNum && normtag.Get(pt.Tags, normtag.TrackNumber) == "" {
+			haveNum = false
+		}
+		if havePath && !strings.ContainsFunc(filepath.Base(pt.Path), func(r rune) bool { return '0' <= r && r <= '9' }) {
+			havePath = false
+		}
+	}
+	if !haveNum && !havePath {
+		return fmt.Errorf("no track numbers or numbers in filenames present: %w", ErrNotSortable)
+	}
+
+	return nil
+}
+
+func sortReleaseDir(pathTags []PathTags) {
 	slices.SortFunc(pathTags, func(a, b PathTags) int {
 		return cmp.Or(
 			natcmp.Compare(normtag.Get(a.Tags, normtag.DiscNumber), normtag.Get(b.Tags, normtag.DiscNumber)),   // disc numbers like "1", "2", "disc 1", "disc 10"
@@ -481,8 +547,6 @@ func ReadReleaseDir(dirPath string) (string, *originfile.OriginFile, []PathTags,
 			natcmp.Compare(a.Path, b.Path), // fallback to paths
 		)
 	})
-
-	return cover, originFile, pathTags, nil
 }
 
 // DestDir generates the destination directory path for a release based on the given path format.
