@@ -73,3 +73,4 @@
 #addon lyrics lrclib genius musixmatch
 #addon replaygain
 #addon subproc my-command args <files>
+#addon flacdetective

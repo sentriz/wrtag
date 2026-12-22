@@ -1,0 +1,26 @@
+env WRTAG_PATH_FORMAT='albums/{{ .Release.Title | safepath }}/{{ .Track.Position }}{{ .Ext }}'
+env WRTAG_ADDON='flacdetective'
+
+exec wrtag -config
+stdout 'addon.*flacdetective'
+
+exec tag write 'kat_moda/1.flac'
+exec tag write 'kat_moda/2.flac'
+exec tag write 'kat_moda/3.flac'
+exec tag write 'kat_moda/*.flac' musicbrainz_albumid 'e47d04a4-7460-427d-a731-cc82386d85f1'
+
+exec wrtag copy -yes kat_moda
+stderr 'possible transcode.*2\.flac.*verdict=SUSPICIOUS.*score=60'
+stderr 'possible transcode.*3\.flac.*verdict=FAKE_CERTAIN.*score=100'
+! stderr 'possible transcode.*1\.flac'
+
+exec tag check 'albums/Kat Moda/1.flac' flacdetective_verdict AUTHENTIC
+exec tag check 'albums/Kat Moda/1.flac' flacdetective_score 5
+exec tag check 'albums/Kat Moda/2.flac' flacdetective_verdict SUSPICIOUS
+exec tag check 'albums/Kat Moda/2.flac' flacdetective_score 60
+exec tag check 'albums/Kat Moda/3.flac' flacdetective_verdict FAKE_CERTAIN
+exec tag check 'albums/Kat Moda/3.flac' flacdetective_score 100
+
+env WRTAG_ADDON='flacdetective deep sample-duration 15 no-write'
+exec wrtag -config
+stdout 'addon.*flacdetective \(deep: true, write: false, sample duration: 15\)'

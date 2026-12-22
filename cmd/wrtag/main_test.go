@@ -3,6 +3,7 @@ package main
 import (
 	"crypto/rand"
 	"embed"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"io"
@@ -38,15 +39,16 @@ func TestMain(m *testing.M) {
 	os.Setenv("WRTAG_CAA_RATE_LIMIT", "0")
 
 	testscript.Main(m, map[string]func(){
-		"wrtag":     main,
-		"tag":       mainTag,
-		"find":      mainFind,
-		"touch":     mainTouch,
-		"mime":      mainMIME,
-		"chmod":     mainChmod,
-		"file-mode": mainFileMode,
-		"mod-time":  mainModTime,
-		"rand":      mainRand,
+		"wrtag":          main,
+		"tag":            mainTag,
+		"find":           mainFind,
+		"touch":          mainTouch,
+		"mime":           mainMIME,
+		"chmod":          mainChmod,
+		"file-mode":      mainFileMode,
+		"mod-time":       mainModTime,
+		"rand":           mainRand,
+		"flac-detective": mainFlacDetective,
 	})
 }
 
@@ -143,6 +145,50 @@ func mainTouch() {
 		if _, err := os.Create(p); err != nil {
 			log.Fatalf("err creating: %v", err)
 		}
+	}
+}
+
+func mainFlacDetective() {
+	fs := flag.NewFlagSet("flac-detective", flag.ExitOnError)
+	fs.String("format", "text", "")
+	fs.Bool("no-update-check", false, "")
+	fs.Bool("no-cache", false, "")
+	fs.Int("workers", 0, "")
+	fs.String("work-dir", "", "")
+	fs.Bool("deep", false, "")
+	fs.Float64("sample-duration", 0, "")
+	if err := fs.Parse(os.Args[1:]); err != nil {
+		log.Fatal(err)
+	}
+
+	type result struct {
+		Filepath string  `json:"filepath"`
+		Filename string  `json:"filename"`
+		Verdict  string  `json:"verdict"`
+		Score    float64 `json:"score"`
+		Reason   string  `json:"reason"`
+	}
+
+	var results []result
+	for _, path := range fs.Args() {
+		r := result{
+			Filepath: path,
+			Filename: filepath.Base(path),
+			Verdict:  "AUTHENTIC",
+			Score:    5,
+			Reason:   "Authentic file",
+		}
+		switch filepath.Base(path) {
+		case "2.flac":
+			r.Verdict, r.Score, r.Reason = "SUSPICIOUS", 60, "Probable transcoding"
+		case "3.flac":
+			r.Verdict, r.Score, r.Reason = "FAKE_CERTAIN", 100, "Transcoding confirmed"
+		}
+		results = append(results, r)
+	}
+
+	if err := json.NewEncoder(os.Stdout).Encode(map[string]any{"results": results}); err != nil {
+		log.Fatal(err)
 	}
 }
 

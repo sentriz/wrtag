@@ -51,6 +51,7 @@ To describe the general workflow:
    - [Addon ReplayGain](#addon-replaygain)
    - [Addon Subprocess](#addon-subprocess)
    - [Addon Music descriptors](#addon-music-descriptors)
+   - [Addon FLAC Detective](#addon-flac-detective)
 7. [Tagging](#tagging)
    - [Tags written](#tags-written)
    - [Tags kept by default](#tags-kept-by-default)
@@ -665,6 +666,20 @@ Tags currently written are
 | ------------ | ------------------- |
 | `INITIALKEY` | `C`, `F#`, or `Dbm` |
 | `BPM`        | `120.21`            |
+
+## Addon FLAC Detective
+
+The `flacdetective` addon runs [`flac-detective`](https://github.com/Guillain-RDCDE/FLAC_Detective) on imported lossless files to detect lossy audio that has been transcoded to a lossless container. It is modelled on flac-detective's beets plugin.
+
+> [!NOTE]
+> The FLAC Detective addon requires the `flac-detective` program to be available in your `$PATH`.
+
+The format of the addon config is `flacdetective <opts>...` where opts can be `deep`, `no-write`, or `sample-duration <secs>` (between 5 and 120, default 30). `deep` passes `--deep` to flac-detective to run the ML rule on every file. `no-write` skips writing the result tags described below.
+
+Each analysed file gets the flac-detective verdict and score written to the tags `FLACDETECTIVE_VERDICT` and `FLACDETECTIVE_SCORE`. If the verdict is `SUSPICIOUS` or `FAKE_CERTAIN`, the addon also logs a warning. Files that aren't in a lossless format that flac-detective can analyse (FLAC, WAV, ALAC, or APE) are skipped.
+
+> [!NOTE]
+> If you want these tags to survive later retags, add `tag-config keep flacdetective_verdict` and `tag-config keep flacdetective_score`.
 
 # Tagging
 

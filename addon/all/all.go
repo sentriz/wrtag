@@ -4,6 +4,7 @@
 package all
 
 import (
+	_ "go.senan.xyz/wrtag/addon/flacdetective"
 	_ "go.senan.xyz/wrtag/addon/lyrics"
 	_ "go.senan.xyz/wrtag/addon/musicdesc"
 	_ "go.senan.xyz/wrtag/addon/replaygain"
