@@ -1,0 +1,57 @@
+env WRTAG_PATH_FORMAT='albums/{{ artistsString .Release.Artists | safepath }}/{{ .Release.Title | safepath }}/{{ pad0 2 .Track.Position }} {{ .Track.Title | safepath }}{{ .Ext }}'
+env WRTAG_KEEP_FILE='*.log'
+
+# a correctly placed release matching the musicbrainz fixture
+exec tag write 'albums/Jeff Mills/Kat Moda/01 Alarms.flac'                    tracknumber 1 , title 'Alarms'
+exec tag write 'albums/Jeff Mills/Kat Moda/02 The Bells.flac'                 tracknumber 2 , title 'The Bells'
+exec tag write 'albums/Jeff Mills/Kat Moda/03 The Bells (Festival mix).flac'  tracknumber 3 , title 'The Bells (Festival mix)'
+exec tag write 'albums/Jeff Mills/Kat Moda/*.flac' musicbrainz_albumid 'e47d04a4-7460-427d-a731-cc82386d85f1'
+exec tag write 'albums/Jeff Mills/Kat Moda/*.flac' musicbrainz_trackid '11111111-1111-1111-1111-111111111111'
+exec tag write 'albums/Jeff Mills/Kat Moda/*.flac' album               'Kat Moda'
+exec tag write 'albums/Jeff Mills/Kat Moda/*.flac' albumartist         'Jeff Mills'
+exec tag write 'albums/Jeff Mills/Kat Moda/*.flac' artist              'Jeff Mills'
+exec tag write 'albums/Jeff Mills/Kat Moda/01 Alarms.flac' custom_tag 'x'
+
+# a release missing required tags
+exec tag write 'albums/Missing/Release/01 Track.flac' tracknumber 1 , title 'Track'
+
+# a kept file and an orphan file
+exec touch 'albums/Jeff Mills/Kat Moda/rip.log'
+exec touch 'albums/Jeff Mills/Kat Moda/stray.bin'
+
+exec wrtag lint -fail-on never
+stdout 'orphan file \[orphan/warning\]'
+stdout 'stray\.bin'
+! stdout 'rip\.log.*orphan'
+stdout 'missing required tag MUSICBRAINZ_ALBUMID'
+stdout 'missing required tag MUSICBRAINZ_TRACKID'
+stdout 'missing required tag ARTIST'
+stdout 'unrecognised tag CUSTOM_TAG'
+! stdout 'expected path'
+
+! exec wrtag lint
+stderr 'found findings at or above error severity'
+
+# warn findings only fail when the threshold is lowered
+exec wrtag lint -check orphan -fail-on error
+stdout 'orphan file'
+! exec wrtag lint -check orphan -fail-on warning
+stderr 'found findings at or above warning severity'
+
+# path check passes for the correctly placed release and skips the one without an mbid
+exec wrtag lint -check path -fail-on never
+! stdout .
+
+# offline skips the network-dependent path check
+exec wrtag lint -check path -offline
+! stdout .
+
+# ignore tags configured as kept or ignored are not reported as unrecognised
+exec wrtag -lint-ignore-tag CUSTOM_TAG lint -fail-on never
+! stdout 'unrecognised tag CUSTOM_TAG'
+exec wrtag -tag-config 'keep custom_tag' lint -fail-on never
+! stdout 'unrecognised tag CUSTOM_TAG'
+
+# lint is read-only
+exec tag check 'albums/Jeff Mills/Kat Moda/01 Alarms.flac' title 'Alarms' , custom_tag 'x'
+exists 'albums/Jeff Mills/Kat Moda/stray.bin'

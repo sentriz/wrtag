@@ -14,8 +14,8 @@ exec wrtag lint -jsonl
 stdout '^\{"check":"orphan","severity":"warning","path":"[^"]*/albums/release/notes\.txt","message":"orphan file"\}$'
 
 # select a subset of checks
-exec wrtag lint -check orphan
-stdout 'notes.txt: orphan file \[orphan/warning\]'
+exec wrtag lint -check path
+! stdout .
 
 ! exec wrtag lint -check nope
 stderr 'unknown check'

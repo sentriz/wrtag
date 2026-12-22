@@ -20,6 +20,7 @@ func runLintCommand(ctx context.Context, cfg *wrtag.Config, args []string) error
 		jsonOut    = flag.Bool("json", false, "Output findings as JSON")
 		jsonlOut   = flag.Bool("jsonl", false, "Output findings as JSON lines")
 		failOn     = flag.String("fail-on", string(checks.SeverityError), "Exit non-zero on findings at or above this severity: info, warning, error, or never")
+		offline    = flag.Bool("offline", false, "Skip checks that require MusicBrainz network access")
 	)
 	flag.Parse(args)
 
@@ -49,7 +50,7 @@ func runLintCommand(ctx context.Context, cfg *wrtag.Config, args []string) error
 		}
 	}
 
-	registry, err := newLintRegistry(cfg)
+	registry, err := newLintRegistry(cfg, *offline)
 	if err != nil {
 		return fmt.Errorf("create check registry: %w", err)
 	}
@@ -82,11 +83,12 @@ func runLintCommand(ctx context.Context, cfg *wrtag.Config, args []string) error
 	return nil
 }
 
-func newLintRegistry(cfg *wrtag.Config) (*checks.Registry, error) {
+func newLintRegistry(cfg *wrtag.Config, offline bool) (*checks.Registry, error) {
 	registry := checks.NewRegistry()
 	builtins := []checks.Check{
 		checks.NewTagsCheck(cfg.TagConfig.Keep, cfg.LintIgnoreTags),
 		checks.NewOrphanCheck(cfg.KeepFiles),
+		checks.NewPathCheck(&cfg.PathFormat, &cfg.MusicBrainzClient, offline),
 	}
 	for _, c := range builtins {
 		if err := registry.Register(c); err != nil {
