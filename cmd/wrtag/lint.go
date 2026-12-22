@@ -49,7 +49,10 @@ func runLintCommand(ctx context.Context, cfg *wrtag.Config, args []string) error
 		}
 	}
 
-	registry := checks.NewRegistry()
+	registry, err := newLintRegistry(cfg)
+	if err != nil {
+		return fmt.Errorf("create check registry: %w", err)
+	}
 	selected, err := registry.Select(names)
 	if err != nil {
 		return fmt.Errorf("select checks: %w", err)
@@ -77,6 +80,19 @@ func runLintCommand(ctx context.Context, cfg *wrtag.Config, args []string) error
 		return fmt.Errorf("found findings at or above %s severity", failSeverity)
 	}
 	return nil
+}
+
+func newLintRegistry(cfg *wrtag.Config) (*checks.Registry, error) {
+	registry := checks.NewRegistry()
+	builtins := []checks.Check{
+		checks.NewTagsCheck(cfg.TagConfig.Keep, cfg.LintIgnoreTags),
+	}
+	for _, c := range builtins {
+		if err := registry.Register(c); err != nil {
+			return nil, err
+		}
+	}
+	return registry, nil
 }
 
 func parseFailOn(value string) (enabled bool, severity checks.Severity, err error) {
