@@ -36,6 +36,7 @@ func init() {
 		fmt.Fprintf(flag.Output(), "Usage:\n")
 		fmt.Fprintf(flag.Output(), "  $ %s [<options>] move|copy|reflink [<operation options>] <path>\n", flag.Name())
 		fmt.Fprintf(flag.Output(), "  $ %s [<options>] sync [<sync options>] <path>...\n", flag.Name())
+		fmt.Fprintf(flag.Output(), "  $ %s [<options>] lint [<lint options>] [<path>...]\n", flag.Name())
 		fmt.Fprintf(flag.Output(), "\n")
 		fmt.Fprintf(flag.Output(), "Options:\n")
 		flag.PrintDefaults()
@@ -45,6 +46,7 @@ func init() {
 		fmt.Fprintf(flag.Output(), "  $ %s copy -h\n", flag.Name())
 		fmt.Fprintf(flag.Output(), "  $ %s reflink -h\n", flag.Name())
 		fmt.Fprintf(flag.Output(), "  $ %s sync -h\n", flag.Name())
+		fmt.Fprintf(flag.Output(), "  $ %s lint -h\n", flag.Name())
 	}
 }
 
@@ -107,6 +109,15 @@ func main() {
 		}
 
 		if err := runOperation(ctx, cfg, researchLinkQuerier, op, dir, importCondition, *useMBID); err != nil {
+			slog.Error("running", "command", command, "err", err)
+			return
+		}
+
+	case "lint":
+		ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer cancel()
+
+		if err := runLintCommand(ctx, cfg, args); err != nil {
 			slog.Error("running", "command", command, "err", err)
 			return
 		}

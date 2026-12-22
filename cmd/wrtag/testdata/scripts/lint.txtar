@@ -1,0 +1,26 @@
+env WRTAG_PATH_FORMAT='albums/{{ .Release.Title | safepath }}/{{ .Track.Position }}{{ .Ext }}'
+
+exec mkdir -p albums/release
+exec touch albums/release/notes.txt
+
+# no checks are selected by default at the framework stage
+exec wrtag lint
+! stdout .
+
+exec wrtag lint -json
+stdout '^\[\]$'
+
+exec wrtag lint -jsonl
+! stdout .
+
+! exec wrtag lint -check nope
+stderr 'unknown check'
+
+! exec wrtag lint -json -jsonl
+stderr 'cannot use both -json and -jsonl'
+
+! exec wrtag lint -fail-on bogus
+stderr 'unknown severity'
+
+! exec wrtag lint albums/missing
+stderr 'walk'
