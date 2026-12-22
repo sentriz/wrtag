@@ -5,6 +5,10 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"go.senan.xyz/wrtag/addon"
+	"go.senan.xyz/wrtag/musicbrainz"
+	"go.senan.xyz/wrtag/tags/normtag"
 )
 
 // ⚠️ Note, core wrtag functionality is tested from ./cmd/wrtag/
@@ -170,4 +174,70 @@ func TestReflinkCanModifyDest(t *testing.T) {
 
 	dryRunReflink := NewReflink(true)
 	assert.False(t, dryRunReflink.CanModifyDest())
+}
+
+func TestDiffReleaseRecordingIDWeight(t *testing.T) {
+	t.Parallel()
+
+	makeRelease := func(recordingID string) *musicbrainz.Release {
+		release := &musicbrainz.Release{
+			Title: "Album",
+			Artists: []musicbrainz.ArtistCredit{{
+				Name:   "Artist",
+				Artist: musicbrainz.Artist{Name: "Artist"},
+			}},
+		}
+		media := musicbrainz.Media{Position: 1, TrackCount: 1, Format: "Digital Media"}
+		track := musicbrainz.Track{
+			ID:       "track-1",
+			Position: 1,
+			Title:    "Song",
+			Artists: []musicbrainz.ArtistCredit{{
+				Name:   "Artist",
+				Artist: musicbrainz.Artist{Name: "Artist"},
+			}},
+		}
+		track.Recording.ID = recordingID
+		media.Tracks = []musicbrainz.Track{track}
+		release.Media = []musicbrainz.Media{media}
+		return release
+	}
+	tagFiles := []map[string][]string{{
+		normtag.Album:       {"Album"},
+		normtag.AlbumArtist: {"Artist"},
+		normtag.Artist:      {"Artist"},
+		normtag.Title:       {"Song"},
+	}}
+	trackRecordingIDs := [][]string{{"rec-match"}}
+
+	matching := makeRelease("rec-match")
+	matchingTracks := releaseTracks(matching.Media)
+	matchingScore, _ := diffRelease(nil, matching, mapFunc(matchingTracks, func(_ int, tm releaseTrack) musicbrainz.Track { return tm.track }), tagFiles, trackRecordingIDs)
+	assert.InDelta(t, 100, matchingScore, 0)
+
+	other := makeRelease("rec-other")
+	otherTracks := releaseTracks(other.Media)
+	otherScore, _ := diffRelease(nil, other, mapFunc(otherTracks, func(_ int, tm releaseTrack) musicbrainz.Track { return tm.track }), tagFiles, trackRecordingIDs)
+	assert.InDelta(t, 100.0/(1+recordingIDWeight), otherScore, 0)
+	assert.Less(t, otherScore, matchingScore)
+}
+
+func TestMergeCandidates(t *testing.T) {
+	t.Parallel()
+
+	first := &musicbrainz.Release{ID: "rel-a"}
+	second := &musicbrainz.Release{ID: "rel-a"}
+	third := &musicbrainz.Release{ID: "rel-b"}
+
+	merged := mergeCandidates([]addon.Candidate{
+		{Release: first},
+		{Release: nil},
+		{Release: second, TrackRecordingIDs: [][]string{{"rec-1"}, {"rec-2"}}},
+		{Release: first, TrackRecordingIDs: [][]string{{"rec-1", "rec-3"}}},
+		{Release: third},
+	})
+	require.Len(t, merged, 2)
+	assert.Same(t, first, merged[0].Release)
+	assert.Equal(t, [][]string{{"rec-1", "rec-3"}, {"rec-2"}}, merged[0].TrackRecordingIDs)
+	assert.Same(t, third, merged[1].Release)
 }

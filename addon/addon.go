@@ -3,6 +3,8 @@ package addon
 import (
 	"context"
 	"fmt"
+
+	"go.senan.xyz/wrtag/musicbrainz"
 )
 
 type Addon interface {
@@ -41,6 +43,31 @@ type MatchEnricher interface {
 // processing a matched release.
 type ContextProcessor interface {
 	ProcessReleaseContext(ctx context.Context, release *Release, cover string) error
+}
+
+// Candidate is a MusicBrainz release candidate supplied by a CandidateProvider.
+type Candidate struct {
+	Release *musicbrainz.Release
+	// TrackRecordingIDs lists the recording IDs matched to each local track,
+	// aligned with the release's tracks, and is used to weight candidate scores.
+	TrackRecordingIDs [][]string
+}
+
+// CandidateProvider is an optional interface implemented by addons that supply
+// additional MusicBrainz release candidates before matching.
+type CandidateProvider interface {
+	CandidateReleases(ctx context.Context, release *Release, query musicbrainz.ReleaseQuery, mbClient *musicbrainz.MBClient) ([]Candidate, error)
+}
+
+// Config holds global service settings shared with addons.
+type Config struct {
+	AcoustIDAPIKey string
+}
+
+// Configurable is an optional interface implemented by addons that use global
+// service settings.
+type Configurable interface {
+	Configure(config Config)
 }
 
 var registry = map[string]func(conf string) (Addon, error){}
