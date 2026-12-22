@@ -147,12 +147,15 @@ The `lint` subcommand walks your library (rooted in `path-format`, or the suppli
 ```console
 $ wrtag lint                          # walk the library with all default checks
 $ wrtag lint "/my/music/Tame Impala"  # lint only releases under a path
-$ wrtag lint -check <names>           # run specific checks, comma-separated
+$ wrtag lint -check tags,orphan,path  # run specific checks, comma-separated
+$ wrtag lint -offline                 # skip checks that require MusicBrainz
 $ wrtag lint -json                    # print findings as a JSON array
 $ wrtag lint -jsonl                   # print one JSON finding per line
 $ wrtag lint -fail-on warning         # exit non-zero on warnings or errors (default error)
 $ wrtag lint -fail-on never           # always exit zero unless the command itself fails
 ```
+
+Default checks are `tags` (missing required tags and unrecognised tags), `orphan` (non-audio, non-cover files not matching `keep-file` patterns), and `path` (files not matching the path format, computed from the stored `MUSICBRAINZ_ALBUMID`). `-offline` skips the `path` check. Tags allowed by `-tag-config keep` or `-lint-ignore-tag` are not reported as unrecognised.
 
 `wrtag lint` is read-only by default and exits non-zero when it finds a finding at or above the `-fail-on` severity. Use `wrtag sync` to fix tags and paths.
 
@@ -454,6 +457,7 @@ Global configuration is used by all tools. Any option can be provided with a CLI
 | -diff-weight      | WRTAG_DIFF_WEIGHT      | diff-weight      | Adjust distance weighting for a tag (0 to ignore) (stackable)                                                              |
 | -file-mode        | WRTAG_FILE_MODE        | file-mode        | File mode for destinations files (on Unix-like systems, the default respects current umask) (default 0644)                 |
 | -keep-file        | WRTAG_KEEP_FILE        | keep-file        | Define an extra file path or glob pattern to keep when moving/copying to root dir (stackable)                              |
+| -lint-ignore-tag  | WRTAG_LINT_IGNORE_TAG  | lint-ignore-tag  | Ignore a tag name when checking for unrecognised tags with wrtag lint (stackable)                                          |
 | -log-level        | WRTAG_LOG_LEVEL        | log-level        | Set the logging level (default INFO)                                                                                       |
 | -mb-base-url      | WRTAG_MB_BASE_URL      | mb-base-url      | MusicBrainz base URL (default "<https://musicbrainz.org/ws/2/>")                                                           |
 | -mb-rate-limit    | WRTAG_MB_RATE_LIMIT    | mb-rate-limit    | MusicBrainz rate limit duration (default 1s)                                                                               |
