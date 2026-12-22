@@ -4,6 +4,7 @@
 package all
 
 import (
+	_ "go.senan.xyz/wrtag/addon/chroma"
 	_ "go.senan.xyz/wrtag/addon/fromfilename"
 	_ "go.senan.xyz/wrtag/addon/lyrics"
 	_ "go.senan.xyz/wrtag/addon/musicdesc"

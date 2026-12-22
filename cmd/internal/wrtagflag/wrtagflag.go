@@ -29,6 +29,8 @@ import (
 	_ "go.senan.xyz/wrtag/addon/all"
 )
 
+var parsedConfig *wrtag.Config
+
 func DefaultClient() {
 	chain := clientutil.Chain(
 		clientutil.WithRetry(5),
@@ -56,6 +58,10 @@ func Parse() {
 	flagconf.ParseEnv()
 	flagconf.ParseConfig(*configPath)
 
+	if parsedConfig != nil {
+		parsedConfig.ConfigureAddons()
+	}
+
 	if *printVersion {
 		fmt.Printf("%s %s\n", flag.CommandLine.Name(), wrtag.Version)
 		os.Exit(0)
@@ -70,6 +76,7 @@ func Parse() {
 
 func Config() *wrtag.Config {
 	var cfg wrtag.Config
+	parsedConfig = &cfg
 
 	flag.Var(&pathFormatParser{&cfg.PathFormat}, "path-format", "Path to root music directory including path format rules (see [Path format](#path-format))")
 
@@ -108,6 +115,8 @@ func Config() *wrtag.Config {
 
 	cfg.MaxCoverSize = 8 * 1024 * 1024
 	flag.Var(&sizeParser{&cfg.MaxCoverSize}, "cover-max-size", "Maximum size in B, KiB, MiB, or GiB for fetched cover art")
+
+	flag.StringVar(&cfg.AcoustIDAPIKey, "acoustid-api-key", "", "AcoustID API key for the chroma addon and commands")
 
 	cfg.FileMode = defaultFileMode
 	flag.Var(&fileModeParser{&cfg.FileMode}, "file-mode", "File mode for destinations files (on Unix-like systems, the default respects current umask)")
