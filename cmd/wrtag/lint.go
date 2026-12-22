@@ -86,6 +86,7 @@ func newLintRegistry(cfg *wrtag.Config) (*checks.Registry, error) {
 	registry := checks.NewRegistry()
 	builtins := []checks.Check{
 		checks.NewTagsCheck(cfg.TagConfig.Keep, cfg.LintIgnoreTags),
+		checks.NewOrphanCheck(cfg.KeepFiles),
 	}
 	for _, c := range builtins {
 		if err := registry.Register(c); err != nil {

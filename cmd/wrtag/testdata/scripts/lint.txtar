@@ -3,15 +3,19 @@ env WRTAG_PATH_FORMAT='albums/{{ .Release.Title | safepath }}/{{ .Track.Position
 exec mkdir -p albums/release
 exec touch albums/release/notes.txt
 
-# no checks are selected by default at the framework stage
+# default checks include orphan; warnings do not fail by default
 exec wrtag lint
-! stdout .
+stdout 'notes.txt: orphan file \[orphan/warning\]'
 
 exec wrtag lint -json
-stdout '^\[\]$'
+stdout '^\[\{"check":"orphan","severity":"warning","path":"[^"]*/albums/release/notes\.txt","message":"orphan file"\}\]$'
 
 exec wrtag lint -jsonl
-! stdout .
+stdout '^\{"check":"orphan","severity":"warning","path":"[^"]*/albums/release/notes\.txt","message":"orphan file"\}$'
+
+# select a subset of checks
+exec wrtag lint -check orphan
+stdout 'notes.txt: orphan file \[orphan/warning\]'
 
 ! exec wrtag lint -check nope
 stderr 'unknown check'
@@ -21,6 +25,12 @@ stderr 'cannot use both -json and -jsonl'
 
 ! exec wrtag lint -fail-on bogus
 stderr 'unknown severity'
+
+! exec wrtag lint -fail-on warning
+stderr 'found findings at or above warning severity'
+
+exec wrtag lint -fail-on never
+stdout 'orphan file'
 
 ! exec wrtag lint albums/missing
 stderr 'walk'
