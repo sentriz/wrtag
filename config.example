@@ -3,6 +3,10 @@
 
 #path-format /mnt/music/albums/{{ artistsEn .Release.Artists | sort | join "; " | safepath }}/({{ .Release.ReleaseGroup.FirstReleaseDate.Year }}) {{ releaseOrGroupEn .Release | safepath }}{{ with disambiguation .Release }} ({{ . | safepath }}){{ end }}/{{ pad0 2 .Track.Position }}.{{ .Media.TrackCount | pad0 2 }} {{ if isCompilation .Release.ReleaseGroup }}{{ artistsEnString .Track.Artists | safepath }} - {{ end }}{{ .Track.Title | safepath }}{{ .Ext }}
 
+# an AcoustID API key is required for chroma fingerprint lookups and submissions
+
+#acoustid-api-key your-api-key
+
 # research links are shortcuts on for the ui to help research data, to help you adding missing musicbrainz data
 # see "type Query struct {" in researchlink.go for type definitions
 
@@ -71,6 +75,7 @@
 # addons can have have arguments too. for example "addon replaygain true-peak" or "addon replaygain force".
 
 #addon fromfilename
+#addon chroma
 #addon lyrics lrclib genius musixmatch
 #addon replaygain
 #addon subproc my-command args <files>

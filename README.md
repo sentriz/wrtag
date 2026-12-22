@@ -48,6 +48,7 @@ To describe the general workflow:
    - [Example formats](#example-formats)
 6. [Addons](#addons)
    - [Addon From Filename](#addon-from-filename)
+   - [Addon Chroma](#addon-chroma)
    - [Addon Lyrics](#addon-lyrics)
    - [Addon ReplayGain](#addon-replaygain)
    - [Addon Subprocess](#addon-subprocess)
@@ -427,6 +428,7 @@ Global configuration is used by all tools. Any option can be provided with a CLI
 
 | CLI argument      | Environment variable   | Config file key  | Description                                                                                                                |
 | ----------------- | ---------------------- | ---------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| -acoustid-api-key | WRTAG_ACOUSTID_API_KEY | acoustid-api-key | AcoustID API key for the chroma addon and commands                                                                         |
 | -addon            | WRTAG_ADDON            | addon            | Define an addon for extra metadata writing (see [Addons](#addons)) (stackable)                                             |
 | -caa-base-url     | WRTAG_CAA_BASE_URL     | caa-base-url     | CoverArtArchive base URL (default "<https://coverartarchive.org/>")                                                        |
 | -caa-rate-limit   | WRTAG_CAA_RATE_LIMIT   | caa-rate-limit   | CoverArtArchive rate limit duration                                                                                        |
@@ -628,6 +630,15 @@ For example:
 The `fromfilename` addon fills missing `TITLE`, `ARTIST`, and `TRACKNUMBER` tags from audio filenames before the release is matched. It only triggers when at least one track has an empty title, and only mutates tags in memory; source files are never written to before matching.
 
 The format of the addon config is `fromfilename` with no options.
+
+## Addon Chroma
+
+The `chroma` addon uses [Chromaprint](https://acoustid.org/chromaprint)/[AcoustID](https://acoustid.org/) fingerprints to supply additional MusicBrainz release candidates during matching, and writes `ACOUSTID_FINGERPRINT` and `ACOUSTID_ID` tags to imported files. Fingerprints computed during matching are cached for the post-tag write.
+
+> [!NOTE]
+> The Chroma addon requires the [`fpcalc`](https://acoustid.org/chromaprint) program to be available in your `$PATH`, and an AcoustID API key set with `-acoustid-api-key` for lookups.
+
+The format of the addon config is `chroma` with no options.
 
 ## Addon Lyrics
 
