@@ -107,6 +107,24 @@ $ wrtag copy -yes "Example"      # copies and tags `Example` into the library, u
 $ wrtag copy -mbid "abc" -yes    # overwrite matched MusicBrainz release UUID even if low match
 ```
 
+#### Checking before importing
+
+Import checks run after a MusicBrainz match and before any files are moved, copied, reflinked, or tagged. They are opt-in and stackable, configured with `-import-check`, `WRTAG_IMPORT_CHECK`, or the `import-check` config file key.
+
+When a check reports findings, its policy decides what happens:
+
+- `warn` (default) — log the findings and continue importing.
+- `skip-release` — skip the whole release without importing; source files are left untouched.
+- `abort` — fail the operation; source files are left untouched.
+
+Import checks never modify or fix files. A check can take additional options after the policy.
+
+```console
+$ wrtag -import-check "check-name skip-release" move "Example"                  # skip releases with findings
+$ wrtag -import-check "check-name abort" copy "Example"                         # fail on findings
+$ wrtag -import-check "check-name warn deep sample-duration 30" move "Example"  # pass options to the check
+```
+
 ### Re-tagging already imported music
 
 Re-tagging your music can be useful for a few reasons. For example, if your [path-format](#path-format) configuration has changed, or the metadata in the MusicBrainz database has changed.
@@ -456,6 +474,7 @@ Global configuration is used by all tools. Any option can be provided with a CLI
 | -cover-upgrade    | WRTAG_COVER_UPGRADE    | cover-upgrade    | Fetch cover art when "missing" locally, "always" to upgrade local covers, or "never" (default missing)                     |
 | -diff-weight      | WRTAG_DIFF_WEIGHT      | diff-weight      | Adjust distance weighting for a tag (0 to ignore) (stackable)                                                              |
 | -file-mode        | WRTAG_FILE_MODE        | file-mode        | File mode for destinations files (on Unix-like systems, the default respects current umask) (default 0644)                 |
+| -import-check     | WRTAG_IMPORT_CHECK     | import-check     | Run a check before importing with a policy: warn (default), skip-release, or abort (stackable)                             |
 | -keep-file        | WRTAG_KEEP_FILE        | keep-file        | Define an extra file path or glob pattern to keep when moving/copying to root dir (stackable)                              |
 | -lint-ignore-tag  | WRTAG_LINT_IGNORE_TAG  | lint-ignore-tag  | Ignore a tag name when checking for unrecognised tags with wrtag lint (stackable)                                          |
 | -log-level        | WRTAG_LOG_LEVEL        | log-level        | Set the logging level (default INFO)                                                                                       |
