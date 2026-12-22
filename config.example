@@ -73,3 +73,10 @@
 #addon lyrics lrclib genius musixmatch
 #addon replaygain
 #addon subproc my-command args <files>
+#addon mbcollection
+
+# musicbrainz user collection settings, used by the mbcollection addon and mbupdate command
+
+#mb-user username
+#mb-pass password
+#mb-collection 00000000-0000-0000-0000-000000000000

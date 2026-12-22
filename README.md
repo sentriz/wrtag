@@ -139,6 +139,17 @@ $ wrtag sync -age-older 24h           # find all releases older than 1 day and r
 $ wrtag sync -num-workers 16          # process a maximum of 16 releases at a time
 ```
 
+The `mbupdate` command compares the releases in your library with a MusicBrainz release collection and adds missing releases. Use `-mb-user`, `-mb-pass`, and optionally `-mb-collection` to configure the account. By default the first release collection on the account is used.
+
+```console
+$ wrtag -mb-user alice -mb-pass secret mbupdate            # add missing releases to the collection
+$ wrtag -mb-user alice -mb-pass secret mbupdate -dry-run   # show changes without applying them
+$ wrtag -mb-user alice -mb-pass secret mbupdate -remove    # also remove releases no longer in the library
+$ wrtag -mb-user alice -mb-pass secret mbupdate /my/music/Artist
+```
+
+When the [mbcollection addon](#addon-musicbrainz-collection) is enabled, imported releases are added to the collection automatically in chunks of 200. Dry runs and addon-mode failures only warn; explicit command errors exit non-zero.
+
 ### Available operations
 
 The full list of core `wrtag` operations. They can be used in other tools like `wrtagweb` too.
@@ -439,7 +450,10 @@ Global configuration is used by all tools. Any option can be provided with a CLI
 | -keep-file        | WRTAG_KEEP_FILE        | keep-file        | Define an extra file path or glob pattern to keep when moving/copying to root dir (stackable)                              |
 | -log-level        | WRTAG_LOG_LEVEL        | log-level        | Set the logging level (default INFO)                                                                                       |
 | -mb-base-url      | WRTAG_MB_BASE_URL      | mb-base-url      | MusicBrainz base URL (default "<https://musicbrainz.org/ws/2/>")                                                           |
+| -mb-collection    | WRTAG_MB_COLLECTION    | mb-collection    | MusicBrainz release collection UUID (default first release collection on the account)                                      |
+| -mb-pass          | WRTAG_MB_PASS          | mb-pass          | MusicBrainz password for collection updates                                                                                |
 | -mb-rate-limit    | WRTAG_MB_RATE_LIMIT    | mb-rate-limit    | MusicBrainz rate limit duration (default 1s)                                                                               |
+| -mb-user          | WRTAG_MB_USER          | mb-user          | MusicBrainz username for collection updates                                                                                |
 | -notification-uri | WRTAG_NOTIFICATION_URI | notification-uri | Add a shoutrrr notification URI for an event (see [Notifications](#notifications)) (stackable)                             |
 | -path-format      | WRTAG_PATH_FORMAT      | path-format      | Path to root music directory including path format rules (see [Path format](#path-format))                                 |
 | -research-link    | WRTAG_RESEARCH_LINK    | research-link    | Define a helper URL to help find information about an unmatched release (stackable)                                        |
@@ -649,6 +663,14 @@ The subprocess addon is for running a user-provided program.
 The format of the addon config is `subproc <path> <args>...`, where `path` is the path to the program, or the program name itself if it’s in your `$PATH`. `args` are extra command line arguments to pass to the program. One of the `args` should be a special placeholder named `<files>`. This will be expanded to the paths to the files that were just processed by `wrtag`.
 
 For example, the addon `"subproc my-program a --b 'c d' <files>"` might call `my-program` with arguments `["a", "--b", "c d", "track 1.flac", "track 2.flac", "track 3.flac"]` after importing a release with 3 tracks.
+
+## Addon MusicBrainz collection
+
+The `mbcollection` addon adds imported releases to a MusicBrainz release collection in chunks of 200. It reads the release ID from the `MUSICBRAINZ_ALBUMID` tag of imported files.
+
+Configure the account with the global `-mb-user`, `-mb-pass`, and optional `-mb-collection` options. The collection ID is validated as a UUID; when omitted, the first release collection on the account is used. The addon takes no options: `-addon mbcollection`.
+
+Failures are logged as warnings and do not roll back an import that has already completed. The `wrtag mbupdate` command syncs the whole library snapshot and exits non-zero on failure.
 
 ## Addon Music descriptors
 
