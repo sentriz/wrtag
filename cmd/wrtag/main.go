@@ -23,6 +23,7 @@ import (
 	"go.senan.xyz/table"
 
 	"go.senan.xyz/wrtag"
+	"go.senan.xyz/wrtag/addon"
 	"go.senan.xyz/wrtag/cmd/internal/wrtagflag"
 	"go.senan.xyz/wrtag/cmd/internal/wrtaglog"
 	"go.senan.xyz/wrtag/fileutil"
@@ -172,6 +173,8 @@ func runOperation(
 	ctx context.Context, cfg *wrtag.Config, researchLinks *researchlink.Builder,
 	op wrtag.FileSystemOperation, srcDir string, cond wrtag.ImportCondition, useMBID string,
 ) error {
+	defer flushAddons(ctx, cfg.Addons)
+
 	r, searchErr := wrtag.ProcessDir(ctx, cfg, op, srcDir, cond, useMBID)
 	if searchErr != nil && !wrtag.IsNonFatalError(searchErr) {
 		return fmt.Errorf("processing: %w", searchErr)
@@ -247,7 +250,15 @@ func runSync(ctx context.Context, cfg *wrtag.Config, stats *syncStats, dirs []st
 
 	wg.Wait()
 
+	flushAddons(ctx, cfg.Addons)
+
 	return nil
+}
+
+func flushAddons(ctx context.Context, addons []addon.Addon) {
+	if err := addon.FlushAll(ctx, addons); err != nil {
+		slog.WarnContext(ctx, "flush addons", "err", err)
+	}
 }
 
 type syncStats struct {

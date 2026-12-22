@@ -32,6 +32,7 @@ import (
 
 	"go.senan.xyz/sqlitenotify"
 	"go.senan.xyz/wrtag"
+	"go.senan.xyz/wrtag/addon"
 	wrtagflag "go.senan.xyz/wrtag/cmd/internal/wrtagflag"
 	"go.senan.xyz/wrtag/cmd/internal/wrtaglog"
 	"go.senan.xyz/wrtag/notifications"
@@ -431,6 +432,12 @@ func processJobs(ctx context.Context, cfg *wrtag.Config, notifs *notifications.N
 }
 
 func processJob(ctx context.Context, cfg *wrtag.Config, notifs *notifications.Notifications, researchLinkQuerier *researchlink.Builder, publicURL string, db *sql.DB, jobSSEUpdate func(uint64), job Job) error {
+	defer func() {
+		if err := addon.FlushAll(ctx, cfg.Addons); err != nil {
+			slog.WarnContext(ctx, "flush addons", "err", err)
+		}
+	}()
+
 	jobSSEUpdate(job.ID)
 	defer jobSSEUpdate(job.ID)
 

@@ -2,6 +2,7 @@ package addon
 
 import (
 	"context"
+	"errors"
 	"fmt"
 )
 
@@ -27,4 +28,25 @@ func New(name, conf string) (Addon, error) {
 		return nil, fmt.Errorf("addon %q not found", name)
 	}
 	return newAddon(conf)
+}
+
+// Flusher is an optional interface implemented by addons that defer work until
+// a batch of releases has been imported.
+type Flusher interface {
+	Flush(ctx context.Context) error
+}
+
+// FlushAll runs Flush on each addon that implements Flusher.
+func FlushAll(ctx context.Context, addons []Addon) error {
+	var errs []error
+	for _, addn := range addons {
+		flusher, ok := addn.(Flusher)
+		if !ok {
+			continue
+		}
+		if err := flusher.Flush(ctx); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
 }
