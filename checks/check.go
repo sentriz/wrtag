@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+
+	"go.senan.xyz/wrtag/musicbrainz"
 )
 
 // Severity describes how serious a finding is.
@@ -62,8 +64,12 @@ type Subject struct {
 	Dir string
 	// Files are the regular files under Dir, sorted by path.
 	Files []string
-	// Tracks are readable audio files and their tags, sorted by path.
+	// Tracks are readable audio files and their tags. For lint walker
+	// subjects they are sorted by path; for import subjects they are in
+	// release track order matching destination paths.
 	Tracks []Track
+	// Release is the matched MusicBrainz release, when available.
+	Release *musicbrainz.Release
 }
 
 // Track is an audio file and its normalized tags.

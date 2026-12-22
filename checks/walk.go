@@ -92,6 +92,21 @@ func LoadSubject(root, dir string) (Subject, error) {
 	}, nil
 }
 
+// NewSubject builds a Subject for dir using tracks already read for the
+// directory. The tracks are preserved in the given order.
+func NewSubject(root, dir string, tracks []Track) (Subject, error) {
+	files, err := ListFiles(dir)
+	if err != nil {
+		return Subject{}, err
+	}
+	return Subject{
+		Root:   root,
+		Dir:    filepath.Clean(dir),
+		Files:  files,
+		Tracks: tracks,
+	}, nil
+}
+
 // ListFiles returns the regular files under dir, sorted by path.
 func ListFiles(dir string) ([]string, error) {
 	var files []string
