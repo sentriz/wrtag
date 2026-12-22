@@ -71,6 +71,11 @@
 
 #lint-ignore-tag my_tag
 
+# import checks run after a musicbrainz match and before any files are moved, copied, or tagged. policies are warn (the
+# default), skip-release, or abort. checks are stackable and can take additional options after the policy.
+
+#import-check check-name warn
+
 # addons add external metadata to tracks after a musicbrainz match. can be used when importing for web, sync cli, or normal cli.
 # addons can have have arguments too. for example "addon replaygain true-peak" or "addon replaygain force".
 

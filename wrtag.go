@@ -29,6 +29,7 @@ import (
 	dmp "github.com/sergi/go-diff/diffmatchpatch"
 	"go.senan.xyz/natcmp"
 	"go.senan.xyz/wrtag/addon"
+	"go.senan.xyz/wrtag/checks"
 	"go.senan.xyz/wrtag/coverparse"
 	"go.senan.xyz/wrtag/fileutil"
 	"go.senan.xyz/wrtag/musicbrainz"
@@ -87,6 +88,7 @@ type Config struct {
 	TagConfig             TagConfig
 	LintIgnoreTags        []string
 	KeepFiles             map[string]struct{}
+	ImportChecks          []checks.ImportCheck
 	Addons                []addon.Addon
 	CoverSources          []musicbrainz.CoverSource
 	CoverUpgrade          CoverUpgrade
@@ -195,6 +197,23 @@ func ProcessDir(
 		return &SearchResult{release, query, score, "", diff, originFile}, ErrScoreTooLow
 	}
 
+	var importResults *checks.ImportResults
+	if len(cfg.ImportChecks) > 0 {
+		tracks := make([]checks.Track, 0, len(pathTags))
+		for _, pt := range pathTags {
+			tracks = append(tracks, checks.Track{Path: pt.Path, Tags: pt.Tags})
+		}
+		subject, err := checks.NewSubject(cfg.PathFormat.Root(), srcDir, tracks)
+		if err != nil {
+			return nil, fmt.Errorf("build check subject: %w", err)
+		}
+		subject.Release = release
+		importResults, err = checks.RunImport(ctx, cfg.ImportChecks, subject)
+		if err != nil {
+			return &SearchResult{release, query, score, "", diff, originFile}, err
+		}
+	}
+
 	destDir, err := DestDir(&cfg.PathFormat, release)
 	if err != nil {
 		return nil, fmt.Errorf("gen dest dir: %w", err)
@@ -299,6 +318,12 @@ func ProcessDir(
 		}
 		for _, p := range existingCovers {
 			dc.knownDestPaths[p] = struct{}{}
+		}
+	}
+
+	if op.CanModifyDest() && importResults != nil {
+		if err := importResults.Apply(ctx, destPaths); err != nil {
+			return nil, fmt.Errorf("apply import checks: %w", err)
 		}
 	}
 

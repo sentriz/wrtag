@@ -19,6 +19,7 @@ import (
 	"go.senan.xyz/flagconf"
 	"go.senan.xyz/wrtag"
 	"go.senan.xyz/wrtag/addon"
+	"go.senan.xyz/wrtag/checks"
 	"go.senan.xyz/wrtag/clientutil"
 	"go.senan.xyz/wrtag/musicbrainz"
 	"go.senan.xyz/wrtag/notifications"
@@ -77,6 +78,9 @@ func Config() *wrtag.Config {
 
 	cfg.KeepFiles = map[string]struct{}{}
 	flag.Var(&keepFileParser{cfg.KeepFiles}, "keep-file", "Define an extra file path or glob pattern to keep when moving/copying to root dir (stackable)")
+
+	cfg.ImportChecks = []checks.ImportCheck{}
+	flag.Var(&importCheckParser{&cfg.ImportChecks}, "import-check", "Run a check before importing with a policy: warn (default), skip-release, or abort (stackable)")
 
 	cfg.DiffWeights = wrtag.DiffWeights{}
 	flag.Var(&diffWeightsParser{cfg.DiffWeights}, "diff-weight", "Adjust distance weighting for a tag (0 to ignore) (stackable)")
@@ -150,6 +154,7 @@ var _ flag.Value = (*notificationsParser)(nil)
 var _ flag.Value = (*diffWeightsParser)(nil)
 var _ flag.Value = (*keepFileParser)(nil)
 var _ flag.Value = (*lintIgnoreTagParser)(nil)
+var _ flag.Value = (*importCheckParser)(nil)
 var _ flag.Value = (*addonsParser)(nil)
 
 type pathFormatParser struct{ *pathformat.Format }
@@ -333,6 +338,33 @@ func (kf *keepFileParser) String() string {
 	var parts []string
 	for k := range kf.m {
 		parts = append(parts, k)
+	}
+	return strings.Join(parts, ", ")
+}
+
+type importCheckParser struct {
+	checks *[]checks.ImportCheck
+}
+
+func (p *importCheckParser) Set(value string) error {
+	spec, err := checks.ParseImportSpec(value)
+	if err != nil {
+		return err
+	}
+	check, err := checks.New(spec.Name, spec.Options)
+	if err != nil {
+		return fmt.Errorf("import check %q: %w", spec.Name, err)
+	}
+	*p.checks = append(*p.checks, checks.ImportCheck{Check: check, Policy: spec.Policy})
+	return nil
+}
+func (p importCheckParser) String() string {
+	if p.checks == nil {
+		return ""
+	}
+	var parts []string
+	for _, c := range *p.checks {
+		parts = append(parts, fmt.Sprintf("%s %s", c.Check.Name(), c.Policy))
 	}
 	return strings.Join(parts, ", ")
 }
