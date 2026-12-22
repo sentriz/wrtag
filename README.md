@@ -47,6 +47,7 @@ To describe the general workflow:
    - [Helper functions](#helper-functions)
    - [Example formats](#example-formats)
 6. [Addons](#addons)
+   - [Addon From Filename](#addon-from-filename)
    - [Addon Lyrics](#addon-lyrics)
    - [Addon ReplayGain](#addon-replaygain)
    - [Addon Subprocess](#addon-subprocess)
@@ -621,6 +622,12 @@ For example:
 - `$ wrtag -addon "lyrics a b c" -addon "replaygain x y z"`
 - `$ WRTAG_ADDON="lyrics a b c,replaygain" wrtag`
 - or repeating the `addon` clause in the config file.
+
+## Addon From Filename
+
+The `fromfilename` addon fills missing `TITLE`, `ARTIST`, and `TRACKNUMBER` tags from audio filenames before the release is matched. It only triggers when at least one track has an empty title, and only mutates tags in memory; source files are never written to before matching.
+
+The format of the addon config is `fromfilename` with no options.
 
 ## Addon Lyrics
 
