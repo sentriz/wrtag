@@ -90,6 +90,50 @@ type Data struct {
 	Ext     string
 }
 
+// ReleaseDir returns the destination directory for a release using its first
+// track, matching wrtag's destination layout.
+func (pf *Format) ReleaseDir(release *musicbrainz.Release) (string, error) {
+	if len(release.Media) == 0 || len(release.Media[0].Tracks) == 0 {
+		return "", errors.New("empty release passed")
+	}
+	path, err := pf.Execute(*release, release.Media[0], release.Media[0].Tracks[0], ".ext")
+	if err != nil {
+		return "", fmt.Errorf("create path: %w", err)
+	}
+	return filepath.Dir(path), nil
+}
+
+// DestDir returns the release destination directory and its symlink-resolved
+// path when the directory already exists.
+func (pf *Format) DestDir(release *musicbrainz.Release) (dir, resolvedDir string, err error) {
+	dir, err = pf.ReleaseDir(release)
+	if err != nil {
+		return "", "", err
+	}
+	resolvedDir = dir
+	if resolved, err := filepath.EvalSymlinks(dir); err == nil {
+		resolvedDir = resolved
+	}
+	return dir, resolvedDir, nil
+}
+
+// DestPath executes the format for a track, rebasing to the symlink-resolved
+// release directory when it differs from the configured destination directory,
+// and trims the final component to 255 bytes.
+func (pf *Format) DestPath(
+	release musicbrainz.Release, media musicbrainz.Media, track musicbrainz.Track,
+	ext, origDestDir, destDir string,
+) (string, error) {
+	destPath, err := pf.Execute(release, media, track, ext)
+	if err != nil {
+		return "", err
+	}
+	if origDestDir != destDir {
+		destPath = filepath.Join(destDir, strings.TrimPrefix(destPath, origDestDir))
+	}
+	return fileutil.TrimLength(destPath, 255), nil
+}
+
 func validate(f Format) error {
 	var idc = 1
 	newID := func() string {
