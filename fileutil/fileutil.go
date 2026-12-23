@@ -130,6 +130,20 @@ func WalkLeaves(root string, fn func(path string, d fs.DirEntry) error) error {
 	return nil
 }
 
+// ResolveSymlinks resolves symlinks in the longest existing prefix of path,
+// leaving any non-existent suffix unchanged.
+func ResolveSymlinks(path string) string {
+	path = filepath.Clean(path)
+	if resolved, err := filepath.EvalSymlinks(path); err == nil {
+		return resolved
+	}
+	dir := filepath.Dir(path)
+	if dir == path {
+		return path
+	}
+	return filepath.Join(ResolveSymlinks(dir), filepath.Base(path))
+}
+
 // HasPrefix checks a path has a prefix, making sure to respect path boundaries. So that /aa & /a does not match, but /a/a & /a does.
 func HasPrefix(path, prefix string) bool {
 	if prefix == "" {
