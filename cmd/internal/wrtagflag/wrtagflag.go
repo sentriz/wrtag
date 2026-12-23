@@ -116,7 +116,8 @@ func Config() *wrtag.Config {
 	cfg.MaxCoverSize = 8 * 1024 * 1024
 	flag.Var(&sizeParser{&cfg.MaxCoverSize}, "cover-max-size", "Maximum size in B, KiB, MiB, or GiB for fetched cover art")
 
-	flag.StringVar(&cfg.AcoustIDAPIKey, "acoustid-api-key", "", "AcoustID API key for the chroma addon and commands")
+	flag.StringVar(&cfg.AcoustIDAPIKey, "acoustid-api-key", "", "AcoustID application API key for the chroma addon and commands")
+	flag.StringVar(&cfg.AcoustIDUserAPIKey, "acoustid-user-api-key", "", "AcoustID user API key for chroma fingerprint submissions")
 
 	cfg.FileMode = defaultFileMode
 	flag.Var(&fileModeParser{&cfg.FileMode}, "file-mode", "File mode for destinations files (on Unix-like systems, the default respects current umask)")

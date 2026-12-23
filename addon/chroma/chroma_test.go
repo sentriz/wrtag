@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -183,14 +184,118 @@ func TestProcessReleaseContextWithoutLookupWritesFingerprint(t *testing.T) {
 	assert.Empty(t, normtag.Get(got, normtag.AcoustIDID))
 }
 
+func TestProcessReleaseContextSubmitsUnknownFingerprint(t *testing.T) {
+	outputs := map[string]chromaprint.Fingerprint{
+		"track1.flac": {Duration: 100, Fingerprint: "FP1"},
+		"track2.flac": {Duration: 101, Fingerprint: "FP2"},
+	}
+	setupFakeFpcalc(t, outputs)
+
+	var mu sync.Mutex
+	var submitForms []url.Values
+	var submitKeys []string
+	acoustidServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/lookup":
+			if err := json.NewEncoder(w).Encode(acoustid.LookupResponse{Status: "ok"}); err != nil {
+				t.Errorf("encode lookup response: %v", err)
+			}
+		case "/submit":
+			require.NoError(t, r.ParseForm())
+			mu.Lock()
+			submitForms = append(submitForms, r.Form)
+			submitKeys = append(submitKeys, r.Header.Get("Acoustid-App-Key")+"/"+r.Header.Get("Acoustid-User-Key"))
+			mu.Unlock()
+			if err := json.NewEncoder(w).Encode(acoustid.SubmitResponse{
+				Status:      "ok",
+				Submissions: []acoustid.SubmissionResult{{ID: 1, Status: "pending"}, {ID: 2, Status: "pending"}},
+			}); err != nil {
+				t.Errorf("encode submit response: %v", err)
+			}
+		default:
+			http.Error(w, "unexpected path "+r.URL.Path, http.StatusNotFound)
+		}
+	}))
+	t.Cleanup(acoustidServer.Close)
+
+	srcDir := t.TempDir()
+	dstDir := t.TempDir()
+	var tracks []addon.Track
+	for i, name := range []string{"track1.flac", "track2.flac"} {
+		dstPath := filepath.Join(dstDir, name)
+		copyEmptyFLAC(t, dstPath)
+		require.NoError(t, tags.WriteTags(dstPath, map[string][]string{
+			normtag.MusicBrainzRecordingID: {fmt.Sprintf("rec-%d", i+1)},
+			normtag.Title:                  {fmt.Sprintf("Title %d", i+1)},
+			normtag.Artist:                 {"Artist"},
+			normtag.Album:                  {"Album"},
+			normtag.AlbumArtist:            {"Album Artist"},
+			normtag.Date:                   {"2019-05-17"},
+			normtag.TrackNumber:            {fmt.Sprintf("%d/2", i+1)},
+			normtag.DiscNumber:             {"1/1"},
+		}, 0))
+		tracks = append(tracks, addon.Track{
+			SourcePath: filepath.Join(srcDir, name),
+			DestPath:   dstPath,
+		})
+	}
+
+	chroma, err := NewChromaAddon("submit")
+	require.NoError(t, err)
+	chroma.Configure(addon.Config{AcoustIDAPIKey: "app-key", AcoustIDUserAPIKey: "user-key"})
+	chroma.client.BaseURL = acoustidServer.URL
+	chroma.client.HTTPClient = acoustidServer.Client()
+	chroma.client.Limiter = rate.NewLimiter(rate.Inf, 1)
+
+	release := &addon.Release{Dir: srcDir, Tracks: tracks}
+	require.NoError(t, chroma.ProcessReleaseContext(context.Background(), release, ""))
+
+	mu.Lock()
+	require.Len(t, submitForms, 1)
+	form := submitForms[0]
+	keys := slices.Clone(submitKeys)
+	mu.Unlock()
+	assert.Equal(t, []string{"app-key/user-key"}, keys)
+	assert.Equal(t, "json", form.Get("format"))
+	assert.Equal(t, "100", form.Get("duration.0"))
+	assert.Equal(t, "FP1", form.Get("fingerprint.0"))
+	assert.Equal(t, "rec-1", form.Get("mbid.0"))
+	assert.Equal(t, "Title 1", form.Get("track.0"))
+	assert.Equal(t, "Artist", form.Get("artist.0"))
+	assert.Equal(t, "Album", form.Get("album.0"))
+	assert.Equal(t, "Album Artist", form.Get("albumartist.0"))
+	assert.Equal(t, "2019", form.Get("year.0"))
+	assert.Equal(t, "1", form.Get("trackno.0"))
+	assert.Equal(t, "1", form.Get("discno.0"))
+	assert.Equal(t, "FLAC", form.Get("fileformat.0"))
+	assert.Equal(t, "101", form.Get("duration.1"))
+	assert.Equal(t, "FP2", form.Get("fingerprint.1"))
+	assert.Equal(t, "rec-2", form.Get("mbid.1"))
+	assert.Empty(t, form.Get("duration"))
+
+	for i, track := range tracks {
+		got, err := tags.ReadTags(track.DestPath)
+		require.NoError(t, err)
+		assert.Equal(t, fmt.Sprintf("FP%d", i+1), normtag.Get(got, normtag.AcoustIDFingerprint))
+		assert.Empty(t, normtag.Get(got, normtag.AcoustIDID))
+	}
+
+	// Already fingerprinted files are not submitted again on a later sync.
+	require.NoError(t, chroma.ProcessReleaseContext(context.Background(), release, ""))
+	mu.Lock()
+	assert.Len(t, submitForms, 1)
+	mu.Unlock()
+}
+
 func newTestChromaAddon(t *testing.T, acoustidServer, mbServer *httptest.Server) *ChromaAddon {
 	t.Helper()
 
 	chroma, err := NewChromaAddon("")
 	require.NoError(t, err)
-	chroma.Configure(addon.Config{AcoustIDAPIKey: "test-key"})
+	chroma.Configure(addon.Config{AcoustIDAPIKey: "test-key", AcoustIDUserAPIKey: "test-user-key"})
 	chroma.client.BaseURL = acoustidServer.URL
 	chroma.client.HTTPClient = acoustidServer.Client()
+	chroma.client.Limiter = rate.NewLimiter(rate.Inf, 1)
 	_ = mbServer
 	return chroma
 }

@@ -92,11 +92,15 @@ type Config struct {
 	MaxCoverSize          int64
 	FileMode              os.FileMode
 	AcoustIDAPIKey        string
+	AcoustIDUserAPIKey    string
 }
 
 // ConfigureAddons applies global service settings to any configurable addons.
 func (cfg *Config) ConfigureAddons() {
-	conf := addon.Config{AcoustIDAPIKey: cfg.AcoustIDAPIKey}
+	conf := addon.Config{
+		AcoustIDAPIKey:     cfg.AcoustIDAPIKey,
+		AcoustIDUserAPIKey: cfg.AcoustIDUserAPIKey,
+	}
 	for _, addn := range cfg.Addons {
 		if configurable, ok := addn.(addon.Configurable); ok {
 			configurable.Configure(conf)

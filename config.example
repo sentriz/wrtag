@@ -3,9 +3,11 @@
 
 #path-format /mnt/music/albums/{{ artistsEn .Release.Artists | sort | join "; " | safepath }}/({{ .Release.ReleaseGroup.FirstReleaseDate.Year }}) {{ releaseOrGroupEn .Release | safepath }}{{ with disambiguation .Release }} ({{ . | safepath }}){{ end }}/{{ pad0 2 .Track.Position }}.{{ .Media.TrackCount | pad0 2 }} {{ if isCompilation .Release.ReleaseGroup }}{{ artistsEnString .Track.Artists | safepath }} - {{ end }}{{ .Track.Title | safepath }}{{ .Ext }}
 
-# an AcoustID API key is required for chroma fingerprint lookups and submissions
+# AcoustID application and user API keys are required for chroma fingerprint
+# lookups and submissions respectively
 
-#acoustid-api-key your-api-key
+#acoustid-api-key your-application-api-key
+#acoustid-user-api-key your-user-api-key
 
 # research links are shortcuts on for the ui to help research data, to help you adding missing musicbrainz data
 # see "type Query struct {" in researchlink.go for type definitions

@@ -428,7 +428,8 @@ Global configuration is used by all tools. Any option can be provided with a CLI
 
 | CLI argument      | Environment variable   | Config file key  | Description                                                                                                                |
 | ----------------- | ---------------------- | ---------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| -acoustid-api-key | WRTAG_ACOUSTID_API_KEY | acoustid-api-key | AcoustID API key for the chroma addon and commands                                                                         |
+| -acoustid-api-key | WRTAG_ACOUSTID_API_KEY | acoustid-api-key | AcoustID application API key for the chroma addon and commands                                                              |
+| -acoustid-user-api-key | WRTAG_ACOUSTID_USER_API_KEY | acoustid-user-api-key | AcoustID user API key for chroma fingerprint submissions                                                                   |
 | -addon            | WRTAG_ADDON            | addon            | Define an addon for extra metadata writing (see [Addons](#addons)) (stackable)                                             |
 | -caa-base-url     | WRTAG_CAA_BASE_URL     | caa-base-url     | CoverArtArchive base URL (default "<https://coverartarchive.org/>")                                                        |
 | -caa-rate-limit   | WRTAG_CAA_RATE_LIMIT   | caa-rate-limit   | CoverArtArchive rate limit duration                                                                                        |
@@ -635,10 +636,12 @@ The format of the addon config is `fromfilename` with no options.
 
 The `chroma` addon uses [Chromaprint](https://acoustid.org/chromaprint)/[AcoustID](https://acoustid.org/) fingerprints to supply additional MusicBrainz release candidates during matching, and writes `ACOUSTID_FINGERPRINT` and `ACOUSTID_ID` tags to imported files. Fingerprints computed during matching are cached for the post-tag write.
 
-> [!NOTE]
-> The Chroma addon requires the [`fpcalc`](https://acoustid.org/chromaprint) program to be available in your `$PATH`, and an AcoustID API key set with `-acoustid-api-key` for lookups.
+With the `submit` option, fingerprints that had no AcoustID match and were newly written are queued to AcoustID together with their matched MusicBrainz recording IDs or file metadata. Already fingerprinted files are not submitted again on later syncs.
 
-The format of the addon config is `chroma` with no options.
+> [!NOTE]
+> The Chroma addon requires the [`fpcalc`](https://acoustid.org/chromaprint) program to be available in your `$PATH`. Set an AcoustID application key with `-acoustid-api-key` for lookups, and an AcoustID user key with `-acoustid-user-api-key` for submissions.
+
+The format of the addon config is `chroma` or `chroma submit`.
 
 ## Addon Lyrics
 

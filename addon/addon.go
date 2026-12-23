@@ -61,7 +61,8 @@ type CandidateProvider interface {
 
 // Config holds global service settings shared with addons.
 type Config struct {
-	AcoustIDAPIKey string
+	AcoustIDAPIKey     string
+	AcoustIDUserAPIKey string
 }
 
 // Configurable is an optional interface implemented by addons that use global

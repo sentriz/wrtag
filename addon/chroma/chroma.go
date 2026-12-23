@@ -1,5 +1,6 @@
 // Package chroma provides an AcoustID/Chromaprint addon for supplying
-// fingerprint-based MusicBrainz candidates and writing AcoustID tags.
+// fingerprint-based MusicBrainz candidates, writing AcoustID tags, and
+// submitting unknown fingerprints back to AcoustID.
 package chroma
 
 import (
@@ -8,10 +9,14 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
+
+	"golang.org/x/time/rate"
 
 	"go.senan.xyz/wrtag/acoustid"
 	"go.senan.xyz/wrtag/addon"
@@ -26,6 +31,7 @@ const (
 	commonReleaseThreshold = 0.6
 	maxCandidateReleases   = 5
 	lookupMeta             = "recordings releases"
+	submitBatchSize        = 64
 )
 
 func init() {
@@ -34,6 +40,7 @@ func init() {
 
 type trackMatch struct {
 	fingerprint  string
+	duration     int
 	acoustidID   string
 	recordingIDs []string
 	releaseIDs   []string
@@ -41,22 +48,30 @@ type trackMatch struct {
 
 type ChromaAddon struct {
 	client *acoustid.Client
+	submit bool
 
 	mu    sync.Mutex
 	cache map[string]trackMatch
 }
 
 func NewChromaAddon(conf string) (*ChromaAddon, error) {
-	for arg := range strings.FieldsSeq(conf) {
-		return nil, fmt.Errorf("unknown option %q", arg)
-	}
-	return &ChromaAddon{
+	c := &ChromaAddon{
 		client: &acoustid.Client{
 			BaseURL:    acoustid.DefaultBaseURL,
 			HTTPClient: &http.Client{Timeout: 30 * time.Second},
+			Limiter:    rate.NewLimiter(rate.Every(time.Second/3), 1),
 		},
 		cache: map[string]trackMatch{},
-	}, nil
+	}
+	for arg := range strings.FieldsSeq(conf) {
+		switch arg {
+		case "submit":
+			c.submit = true
+		default:
+			return nil, fmt.Errorf("unknown option %q", arg)
+		}
+	}
+	return c, nil
 }
 
 func (c *ChromaAddon) Check() error {
@@ -65,9 +80,13 @@ func (c *ChromaAddon) Check() error {
 
 func (c *ChromaAddon) Configure(config addon.Config) {
 	c.client.APIKey = config.AcoustIDAPIKey
+	c.client.UserAPIKey = config.AcoustIDUserAPIKey
 }
 
 func (c *ChromaAddon) String() string {
+	if c.submit {
+		return "chroma (submit: true)"
+	}
 	return "chroma"
 }
 
@@ -125,9 +144,12 @@ func (c *ChromaAddon) CandidateReleases(
 }
 
 // ProcessReleaseContext writes the fingerprint and AcoustID ID tags to the
-// destination files, reusing fingerprints from matching when available.
+// destination files, reusing fingerprints from matching when available. When
+// configured with "submit", it also submits previously unknown fingerprints
+// along with the matched MusicBrainz recording IDs to AcoustID.
 func (c *ChromaAddon) ProcessReleaseContext(ctx context.Context, release *addon.Release, _ string) error {
 	var errs []error
+	var submissions []acoustid.Submission
 	for _, track := range release.Tracks {
 		if track.DestPath == "" {
 			continue
@@ -150,6 +172,15 @@ func (c *ChromaAddon) ProcessReleaseContext(ctx context.Context, release *addon.
 			continue
 		}
 
+		// Tags were already updated by wrtag before addons run; read them for
+		// both the existing AcoustID state and submission metadata.
+		existingTags, err := tags.ReadTags(track.DestPath)
+		if err != nil {
+			existingTags = map[string][]string{}
+		}
+		priorFingerprint := normtag.Get(existingTags, normtag.AcoustIDFingerprint)
+		priorAcoustID := normtag.Get(existingTags, normtag.AcoustIDID)
+
 		newTags := map[string][]string{}
 		normtag.Set(newTags, normtag.AcoustIDFingerprint, match.fingerprint)
 		if match.acoustidID != "" {
@@ -157,9 +188,69 @@ func (c *ChromaAddon) ProcessReleaseContext(ctx context.Context, release *addon.
 		}
 		if err := tags.WriteTags(track.DestPath, newTags, 0); err != nil {
 			errs = append(errs, fmt.Errorf("write acoustid tags %q: %w", track.DestPath, err))
+			continue
+		}
+
+		// Only submit tracks AcoustID did not already know, and only on the
+		// first time this fingerprint is written, to avoid duplicate uploads
+		// on subsequent syncs.
+		if c.submit && match.acoustidID == "" && priorAcoustID == "" && priorFingerprint != match.fingerprint {
+			submission := c.submissionFor(track.DestPath, match, existingTags)
+			if submission.MBID != "" || (submission.Track != "" && submission.Artist != "") {
+				submissions = append(submissions, submission)
+			}
 		}
 	}
+
+	if c.submit && len(submissions) > 0 {
+		c.submitFingerprints(ctx, submissions)
+	}
 	return errors.Join(errs...)
+}
+
+func (c *ChromaAddon) submitFingerprints(ctx context.Context, submissions []acoustid.Submission) {
+	if c.client == nil {
+		return
+	}
+	if c.client.APIKey == "" || c.client.UserAPIKey == "" {
+		slog.WarnContext(ctx, "acoustid application and user api keys not configured, skipping submission", "count", len(submissions))
+		return
+	}
+	for start := 0; start < len(submissions); start += submitBatchSize {
+		end := min(start+submitBatchSize, len(submissions))
+		resp, err := c.client.Submit(ctx, submissions[start:end])
+		if err != nil {
+			slog.WarnContext(ctx, "submit acoustid fingerprints", "err", err)
+			return
+		}
+		slog.InfoContext(ctx, "submitted acoustid fingerprints", "count", len(resp.Submissions))
+	}
+}
+
+func (c *ChromaAddon) submissionFor(path string, match trackMatch, existingTags map[string][]string) acoustid.Submission {
+	return acoustid.Submission{
+		Fingerprint: match.fingerprint,
+		Duration:    match.duration,
+		MBID:        normtag.Get(existingTags, normtag.MusicBrainzRecordingID),
+		Track:       normtag.Get(existingTags, normtag.Title),
+		Artist:      normtag.Get(existingTags, normtag.Artist),
+		Album:       normtag.Get(existingTags, normtag.Album),
+		AlbumArtist: normtag.Get(existingTags, normtag.AlbumArtist),
+		Year:        leadingInt(normtag.Get(existingTags, normtag.Date)),
+		TrackNo:     leadingInt(normtag.Get(existingTags, normtag.TrackNumber)),
+		DiscNo:      leadingInt(normtag.Get(existingTags, normtag.DiscNumber)),
+		FileFormat:  strings.ToUpper(strings.TrimPrefix(filepath.Ext(path), ".")),
+	}
+}
+
+func leadingInt(value string) int {
+	value = strings.TrimSpace(value)
+	end := 0
+	for end < len(value) && value[end] >= '0' && value[end] <= '9' {
+		end++
+	}
+	n, _ := strconv.Atoi(value[:end])
+	return n
 }
 
 func (c *ChromaAddon) matchTrack(ctx context.Context, path string) (trackMatch, error) {
@@ -173,6 +264,7 @@ func (c *ChromaAddon) matchTrack(ctx context.Context, path string) (trackMatch, 
 	}
 	match := trackMatch{
 		fingerprint: fp.Fingerprint,
+		duration:    fp.Duration,
 	}
 	c.storeMatch(path, match)
 
@@ -206,9 +298,9 @@ func (c *ChromaAddon) matchTrack(ctx context.Context, path string) (trackMatch, 
 		if recording.ID != "" && !slices.Contains(match.recordingIDs, recording.ID) {
 			match.recordingIDs = append(match.recordingIDs, recording.ID)
 		}
-		for _, release := range recording.Releases {
-			if release.ID != "" && !slices.Contains(match.releaseIDs, release.ID) {
-				match.releaseIDs = append(match.releaseIDs, release.ID)
+		for _, rel := range recording.Releases {
+			if rel.ID != "" && !slices.Contains(match.releaseIDs, rel.ID) {
+				match.releaseIDs = append(match.releaseIDs, rel.ID)
 			}
 		}
 	}
