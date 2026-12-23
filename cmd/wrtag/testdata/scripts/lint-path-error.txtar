@@ -1,0 +1,12 @@
+env WRTAG_PATH_FORMAT='albums/{{ .Release.Title | safepath }}/{{ .Track.Position }}{{ .Ext }}'
+
+exec tag write 'albums/Misplaced/01 Track.flac' tracknumber 1 , title 'Track' , artist 'Artist' , musicbrainz_albumid 'e47d04a4-7460-427d-a731-cc82386d85f1' , musicbrainz_trackid 'rec'
+
+! exec wrtag -mb-base-url 'file:///testdata/responses/musicbrainz/ws/2-missing' lint -check path
+stdout 'fetch release e47d04a4-7460-427d-a731-cc82386d85f1'
+stderr 'found findings at or above error severity'
+
+# path check is not enabled by default, so its network lookup is not attempted
+exec wrtag -mb-base-url 'file:///testdata/responses/musicbrainz/ws/2-missing' lint -fail-on never
+! stdout 'fetch release'
+! stdout 'expected path'

@@ -1,0 +1,12 @@
+# checks that do not need a path-format can lint explicit paths without one
+exec mkdir -p release
+exec touch release/notes.txt
+
+exec wrtag lint release
+stdout 'notes\.txt: orphan file \[orphan/warning\]'
+
+! exec wrtag lint -check path release
+stderr 'path check requires -path-format'
+
+! exec wrtag lint
+stderr 'no library root configured'

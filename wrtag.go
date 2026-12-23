@@ -84,6 +84,7 @@ type Config struct {
 	DiffWeights           DiffWeights
 	MinScore              float64
 	TagConfig             TagConfig
+	LintIgnoreTags        []string
 	KeepFiles             map[string]struct{}
 	Addons                []addon.Addon
 	CoverSources          []musicbrainz.CoverSource

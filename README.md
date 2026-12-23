@@ -28,6 +28,7 @@ To describe the general workflow:
    - [Tool `wrtag`](#tool-wrtag)
      - [Importing new music](#importing-new-music)
      - [Re-tagging already imported music](#re-tagging-already-imported-music)
+     - [Linting your library](#linting-your-library)
      - [Available operations](#available-operations)
    - [Tool `wrtagweb`](#tool-wrtagweb)
      - [API](#api)
@@ -138,6 +139,27 @@ $ wrtag sync "/my/music/Tame Impala"  # find all releases in "Tame Impala/" and 
 $ wrtag sync -age-older 24h           # find all releases older than 1 day and re-tag
 $ wrtag sync -num-workers 16          # process a maximum of 16 releases at a time
 ```
+
+### Linting your library
+
+The `lint` subcommand walks your library (rooted in `path-format`, or the supplied paths) and runs diagnostic checks without modifying any files. Findings are printed in a human-readable format, or as JSON with `-json` or JSON lines with `-jsonl`.
+
+```console
+$ wrtag lint                          # walk the library with the default checks
+$ wrtag lint "/my/music/Tame Impala"  # lint only releases under a path
+$ wrtag lint -check tags,orphan       # run specific checks, comma-separated
+$ wrtag lint -check path              # check paths against MusicBrainz and path-format
+$ wrtag lint -json                    # print findings as a JSON array
+$ wrtag lint -jsonl                   # print one JSON finding per line
+$ wrtag lint -fail-on warning         # exit non-zero on warnings or errors (default error)
+$ wrtag lint -fail-on never           # always exit zero unless the command itself fails
+```
+
+Default checks are `tags` (missing required tags `MUSICBRAINZ_ALBUMID`, `MUSICBRAINZ_TRACKID`, `TITLE`, `ARTIST`, and `TRACKNUMBER`, plus unrecognised tags) and `orphan` (non-audio, non-cover files not matching `keep-file` patterns). Release directories are discovered the same way as `wrtag sync`, including multi-disc releases with disc subdirectories; linting an explicit disc directory checks the whole release. Errors reading a release or track are reported as `read` findings and linting continues with the rest of the library. Tags allowed by `-tag-config keep` or `-lint-ignore-tag` are not reported as unrecognised.
+
+The `path` check is opt-in with `-check path` because it queries MusicBrainz for each release (using the stored `MUSICBRAINZ_ALBUMID`) and compares local files against the configured `-path-format`. Supplying explicit paths lets you run the other checks without configuring `-path-format`.
+
+`wrtag lint` is read-only and exits non-zero when it finds a finding at or above the `-fail-on` severity. Use `wrtag sync` to fix tags and paths.
 
 ### Available operations
 
@@ -437,6 +459,7 @@ Global configuration is used by all tools. Any option can be provided with a CLI
 | -diff-weight      | WRTAG_DIFF_WEIGHT      | diff-weight      | Adjust distance weighting for a tag (0 to ignore) (stackable)                                                              |
 | -file-mode        | WRTAG_FILE_MODE        | file-mode        | File mode for destinations files (on Unix-like systems, the default respects current umask) (default 0644)                 |
 | -keep-file        | WRTAG_KEEP_FILE        | keep-file        | Define an extra file path or glob pattern to keep when moving/copying to root dir (stackable)                              |
+| -lint-ignore-tag  | WRTAG_LINT_IGNORE_TAG  | lint-ignore-tag  | Ignore a tag name when checking for unrecognised tags with wrtag lint (stackable)                                          |
 | -log-level        | WRTAG_LOG_LEVEL        | log-level        | Set the logging level (default INFO)                                                                                       |
 | -mb-base-url      | WRTAG_MB_BASE_URL      | mb-base-url      | MusicBrainz base URL (default "<https://musicbrainz.org/ws/2/>")                                                           |
 | -mb-rate-limit    | WRTAG_MB_RATE_LIMIT    | mb-rate-limit    | MusicBrainz rate limit duration (default 1s)                                                                               |

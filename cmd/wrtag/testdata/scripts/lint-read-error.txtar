@@ -1,0 +1,16 @@
+env WRTAG_PATH_FORMAT='albums/{{ .Release.Title | safepath }}/{{ pad0 2 .Track.Position }}{{ .Ext }}'
+
+exec tag write 'albums/release/01 Good.flac' tracknumber 1
+
+# lint reports read errors as findings and keeps checking the rest of the
+# release and library
+exec wrtag lint -fail-on never
+stdout '02 Bad\.flac'
+stdout '\[read/error\]'
+stdout 'missing required tag TITLE'
+
+! exec wrtag lint
+stderr 'found findings at or above error severity'
+
+-- albums/release/02 Bad.flac --
+not a flac

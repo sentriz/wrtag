@@ -67,6 +67,10 @@
 #tag-config drop genre
 #tag-config drop genres
 
+# skip the given tag when `wrtag lint` checks for unrecognised tags
+
+#lint-ignore-tag my_tag
+
 # addons add external metadata to tracks after a musicbrainz match. can be used when importing for web, sync cli, or normal cli.
 # addons can have have arguments too. for example "addon replaygain true-peak" or "addon replaygain force".
 

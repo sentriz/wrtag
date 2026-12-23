@@ -86,6 +86,9 @@ func Config() *wrtag.Config {
 	cfg.TagConfig = wrtag.TagConfig{}
 	flag.Var(&tagConfigParser{&cfg.TagConfig}, "tag-config", "Specify tag keep and drop rules when writing new tag revisions (see [Tagging](#tagging)) (stackable)")
 
+	cfg.LintIgnoreTags = []string{}
+	flag.Var(&lintIgnoreTagParser{&cfg.LintIgnoreTags}, "lint-ignore-tag", "Ignore a tag name when checking for unrecognised tags with wrtag lint (stackable)")
+
 	flag.StringVar(&cfg.MusicBrainzClient.BaseURL, "mb-base-url", `https://musicbrainz.org/ws/2/`, "MusicBrainz base URL")
 
 	cfg.MusicBrainzClient.Limiter = rate.NewLimiter(rate.Every(1*time.Second), 1)
@@ -146,6 +149,7 @@ var _ flag.Value = (*researchLinkParser)(nil)
 var _ flag.Value = (*notificationsParser)(nil)
 var _ flag.Value = (*diffWeightsParser)(nil)
 var _ flag.Value = (*keepFileParser)(nil)
+var _ flag.Value = (*lintIgnoreTagParser)(nil)
 var _ flag.Value = (*addonsParser)(nil)
 
 type pathFormatParser struct{ *pathformat.Format }
@@ -292,6 +296,23 @@ func (tw tagConfigParser) String() string {
 		parts = append(parts, fmt.Sprintf("drop %q", k))
 	}
 	return strings.Join(parts, ", ")
+}
+
+type lintIgnoreTagParser struct{ tags *[]string }
+
+func (p *lintIgnoreTagParser) Set(value string) error {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return errors.New("tag must not be empty")
+	}
+	*p.tags = append(*p.tags, value)
+	return nil
+}
+func (p lintIgnoreTagParser) String() string {
+	if p.tags == nil {
+		return ""
+	}
+	return strings.Join(*p.tags, ", ")
 }
 
 type keepFileParser struct{ m map[string]struct{} }
