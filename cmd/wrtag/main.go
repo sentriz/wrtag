@@ -8,7 +8,6 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"io/fs"
 	"log/slog"
 	"os"
 	"os/signal"
@@ -25,7 +24,7 @@ import (
 	"go.senan.xyz/wrtag"
 	"go.senan.xyz/wrtag/cmd/internal/wrtagflag"
 	"go.senan.xyz/wrtag/cmd/internal/wrtaglog"
-	"go.senan.xyz/wrtag/fileutil"
+	"go.senan.xyz/wrtag/library"
 	"go.senan.xyz/wrtag/notifications"
 	"go.senan.xyz/wrtag/researchlink"
 )
@@ -213,17 +212,21 @@ const (
 func runSync(ctx context.Context, cfg *wrtag.Config, stats *syncStats, dirs []string, ageYounger, ageOlder time.Duration, dryRun bool, numWorkers int) error { //nolint:unparam
 	leaves := make(chan string)
 	go func() {
+		defer close(leaves)
 		for _, d := range dirs {
-			err := fileutil.WalkLeaves(d, func(path string, _ fs.DirEntry) error {
-				leaves <- path
-				return nil
-			})
+			found, err := library.Dirs("", []string{d})
 			if err != nil {
 				slog.ErrorContext(ctx, "walking paths", "err", err)
 				continue
 			}
+			for _, path := range found {
+				select {
+				case <-ctx.Done():
+					return
+				case leaves <- path:
+				}
+			}
 		}
-		close(leaves)
 	}()
 
 	var wg sync.WaitGroup

@@ -27,10 +27,9 @@ import (
 	"github.com/araddon/dateparse"
 	"github.com/argusdusty/treelock"
 	dmp "github.com/sergi/go-diff/diffmatchpatch"
-	"go.senan.xyz/natcmp"
 	"go.senan.xyz/wrtag/addon"
-	"go.senan.xyz/wrtag/coverparse"
 	"go.senan.xyz/wrtag/fileutil"
+	"go.senan.xyz/wrtag/library"
 	"go.senan.xyz/wrtag/musicbrainz"
 	"go.senan.xyz/wrtag/originfile"
 	"go.senan.xyz/wrtag/pathformat"
@@ -165,13 +164,13 @@ func ProcessDir(
 		return nil, fmt.Errorf("search musicbrainz: %w", err)
 	}
 
-	releaseTracks := releaseTracks(release.Media)
+	releaseTracks := musicbrainz.ReleaseTracks(release.Media)
 
 	var score float64
 	var diff []Diff
 	{
 		tagsOnly := mapFunc(pathTags, func(_ int, pt PathTags) map[string][]string { return pt.Tags })
-		tracksOnly := mapFunc(releaseTracks, func(_ int, tm releaseTrack) musicbrainz.Track { return tm.track })
+		tracksOnly := mapFunc(releaseTracks, func(_ int, tm musicbrainz.ReleaseTrack) musicbrainz.Track { return tm.Track })
 
 		score, diff = DiffRelease(cfg.DiffWeights, release, tracksOnly, tagsOnly)
 	}
@@ -194,14 +193,9 @@ func ProcessDir(
 		return &SearchResult{release, query, score, "", diff, originFile}, ErrScoreTooLow
 	}
 
-	destDir, err := DestDir(&cfg.PathFormat, release)
+	origDestDir, destDir, err := cfg.PathFormat.DestDir(release)
 	if err != nil {
 		return nil, fmt.Errorf("gen dest dir: %w", err)
-	}
-
-	origDestDir := destDir
-	if dir, err := filepath.EvalSymlinks(destDir); err == nil {
-		destDir = dir
 	}
 
 	labelInfo := musicbrainz.AnyLabelInfo(release)
@@ -211,14 +205,13 @@ func ProcessDir(
 	destPaths := make([]string, 0, len(pathTags))
 	for i, pt := range pathTags {
 		trackMedia := releaseTracks[i]
-		destPath, err := cfg.PathFormat.Execute(*release, trackMedia.media, trackMedia.track, strings.ToLower(filepath.Ext(pt.Path)))
+		destPath, err := cfg.PathFormat.DestPath(
+			*release, trackMedia.Media, trackMedia.Track,
+			strings.ToLower(filepath.Ext(pt.Path)), origDestDir, destDir,
+		)
 		if err != nil {
 			return nil, fmt.Errorf("create path: %w", err)
 		}
-		if origDestDir != destDir {
-			destPath = filepath.Join(destDir, strings.TrimPrefix(destPath, origDestDir))
-		}
-		destPath = fileutil.TrimLength(destPath, 255)
 		destPaths = append(destPaths, destPath)
 	}
 
@@ -267,7 +260,7 @@ func ProcessDir(
 		}
 
 		var destTags = map[string][]string{}
-		WriteRelease(destTags, release, labelInfo, genres, &rt.media, &rt.track)
+		WriteRelease(destTags, release, labelInfo, genres, &rt.Media, &rt.Track)
 		ApplyTagConfig(destTags, pt.Tags, cfg.TagConfig)
 
 		if lvl, slog := slog.LevelDebug, slog.Default(); slog.Enabled(ctx, lvl) {
@@ -346,102 +339,25 @@ func ProcessDir(
 	return &SearchResult{release, query, score, destDir, diff, originFile}, nil
 }
 
-type releaseTrack struct {
-	track musicbrainz.Track
-	media musicbrainz.Media
-}
-
-func releaseTracks(media []musicbrainz.Media) []releaseTrack {
-	var numTracks int
-	for _, media := range media {
-		numTracks += len(media.Tracks)
-		if media.Pregap != nil {
-			numTracks++
-		}
-	}
-
-	tracks := make([]releaseTrack, 0, numTracks)
-	for _, media := range media {
-		if strings.Contains(media.Format, "DVD") || strings.Contains(media.Format, "Blu-ray") {
-			// not supported for now
-			continue
-		}
-		if media.Pregap != nil {
-			tracks = append(tracks, releaseTrack{
-				track: *media.Pregap,
-				media: media,
-			})
-		}
-		for _, track := range media.Tracks {
-			if track.Recording.Video {
-				continue
-			}
-			if track.Title == "[data track]" {
-				continue
-			}
-			tracks = append(tracks, releaseTrack{
-				track: track,
-				media: media,
-			})
-		}
-	}
-	return tracks
-}
-
 // PathTags associates a file path with its tags.
-type PathTags struct {
-	// Path is the file path
-	Path string
-
-	// Tags contains the audio file's metadata tags
-	Tags map[string][]string
-}
+type PathTags = library.Track
 
 // ReadReleaseDir reads a directory containing music files and extracts tags from each file.
 // It returns the path to the cover image (if found), the parsed origin file (if found), and a slice of PathTags for
 // each audio file. Files are sorted by disc number, directory, track number, and finally path.
 func ReadReleaseDir(dirPath string) (string, *originfile.OriginFile, []PathTags, error) {
-	mainPaths, err := fileutil.GlobDir(dirPath, "*")
+	rel, err := library.Scan(dirPath)
 	if err != nil {
-		return "", nil, nil, fmt.Errorf("glob dir: %w", err)
+		return "", nil, nil, err
 	}
-	discPaths, err := fileutil.GlobDir(dirPath, "*/*") // recurse once for any disc1/ disc2/ dirs
-	if err != nil {
-		return "", nil, nil, fmt.Errorf("glob dir for discs: %w", err)
+	if len(rel.Errors) > 0 {
+		return "", nil, nil, rel.Errors[0]
 	}
-
-	var cover string
-	var pathTags []PathTags
-
-	paths := append(mainPaths, discPaths...)
-	for _, path := range paths {
-		if coverparse.IsCover(path) {
-			cover = coverparse.BestBetween(cover, path)
-			continue
-		}
-
-		if tags.CanRead(path) {
-			tags, err := tags.ReadTags(path)
-			if err != nil {
-				return "", nil, nil, fmt.Errorf("read track: %w", err)
-			}
-			pathTags = append(pathTags, PathTags{
-				Path: path,
-				Tags: tags,
-			})
-			continue
-		}
-	}
-
-	if len(pathTags) == 0 {
+	if len(rel.Tracks) == 0 {
 		return "", nil, nil, ErrNoTracks
 	}
 
-	// parse https://github.com/x1ppy/gazelle-origin files, if one exists
-	originFile, err := originfile.Find(dirPath)
-	if err != nil {
-		return "", nil, nil, fmt.Errorf("find origin file: %w", err)
-	}
+	pathTags := rel.Tracks
 
 	{
 		// validate we aren't accidentally importing something like an artist folder, which may look
@@ -451,7 +367,7 @@ func ReadReleaseDir(dirPath string) (string, *originfile.OriginFile, []PathTags,
 		for _, pt := range pathTags {
 			discDirs[filepath.Dir(pt.Path)] = struct{}{}
 		}
-		if originFile == nil && len(discDirs) == 1 && filepath.Dir(pathTags[0].Path) != filepath.Clean(dirPath) {
+		if rel.OriginFile == nil && len(discDirs) == 1 && filepath.Dir(pathTags[0].Path) != filepath.Clean(dirPath) {
 			return "", nil, nil, fmt.Errorf("validate tree: %w", ErrNoTracks)
 		}
 	}
@@ -473,29 +389,12 @@ func ReadReleaseDir(dirPath string) (string, *originfile.OriginFile, []PathTags,
 		}
 	}
 
-	slices.SortFunc(pathTags, func(a, b PathTags) int {
-		return cmp.Or(
-			natcmp.Compare(normtag.Get(a.Tags, normtag.DiscNumber), normtag.Get(b.Tags, normtag.DiscNumber)),   // disc numbers like "1", "2", "disc 1", "disc 10"
-			natcmp.Compare(filepath.Dir(a.Path), filepath.Dir(b.Path)),                                         // might have disc folders instead of tags
-			natcmp.Compare(normtag.Get(a.Tags, normtag.TrackNumber), normtag.Get(b.Tags, normtag.TrackNumber)), // track numbers, could be "A1" "B1" "1" "10" "100" "1/10" "2/10"
-			natcmp.Compare(a.Path, b.Path), // fallback to paths
-		)
-	})
-
-	return cover, originFile, pathTags, nil
+	return rel.Cover, rel.OriginFile, pathTags, nil
 }
 
 // DestDir generates the destination directory path for a release based on the given path format.
 func DestDir(pathFormat *pathformat.Format, release *musicbrainz.Release) (string, error) {
-	if len(release.Media) == 0 || len(release.Media[0].Tracks) == 0 {
-		return "", errors.New("empty release passed")
-	}
-	path, err := pathFormat.Execute(*release, release.Media[0], release.Media[0].Tracks[0], ".ext")
-	if err != nil {
-		return "", fmt.Errorf("create path: %w", err)
-	}
-	dir := filepath.Dir(path)
-	return dir, nil
+	return pathFormat.ReleaseDir(release)
 }
 
 // WriteRelease populates a Tags structure with metadata from a MusicBrainz release and track.

@@ -1,0 +1,19 @@
+exec tag write 'src/disc1/01.flac' title 'Alarms' , tracknumber 1 , discnumber 1
+exec tag write 'src/disc1/02.flac' title 'The Bells' , tracknumber 2 , discnumber 1
+exec tag write 'src/disc2/01.flac' title 'Alarms' , tracknumber 1 , discnumber 2
+exec tag write 'src/disc2/02.flac' title 'The Bells' , tracknumber 2 , discnumber 2
+exec tag write 'src/*/*.flac' musicbrainz_albumid '0b1e7d2a-5c3f-4a8e-9d6b-2f4c8e1a7b93' , album 'same titles' , albumartist 'Jeff Mills' , artist 'Jeff Mills' , date '2001'
+
+env WRTAG_DIFF_WEIGHT='label 0, catalogue num 0, media format 0'
+env WRTAG_PATH_FORMAT='albums/{{ .Release.Title | safepath }}/d{{ pad0 2 .Media.Position }} {{ pad0 2 .Track.Position }}{{ .Ext }}'
+
+# a multi-disc release with disc subdirectories is synced as one release
+exec wrtag sync src
+stderr 'processed dir.*src'
+stderr 'saw=1 processed=1 errors=0'
+
+exec find albums
+stdout 'd01 01.flac'
+stdout 'd01 02.flac'
+stdout 'd02 01.flac'
+stdout 'd02 02.flac'
