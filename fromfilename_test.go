@@ -1,0 +1,305 @@
+package wrtag
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"go.senan.xyz/wrtag/tags/normtag"
+)
+
+type wantTrack struct {
+	title, artist, track string
+}
+
+func makeRelease(fileNames ...string) []PathTags {
+	pathTags := make([]PathTags, 0, len(fileNames))
+	for _, name := range fileNames {
+		pathTags = append(pathTags, PathTags{
+			Path: "/music/" + name,
+			Tags: map[string][]string{},
+		})
+	}
+	return pathTags
+}
+
+func assertTracks(t *testing.T, pathTags []PathTags, want []wantTrack) {
+	t.Helper()
+
+	require.Len(t, pathTags, len(want))
+	for i, w := range want {
+		tags := pathTags[i].Tags
+		assert.Equal(t, w.title, normtag.Get(tags, normtag.Title), "track %d title", i)
+		assert.Equal(t, w.artist, normtag.Get(tags, normtag.Artist), "track %d artist", i)
+		assert.Equal(t, w.track, normtag.Get(tags, normtag.TrackNumber), "track %d track number", i)
+	}
+}
+
+func TestEnrichFromFilenamePatterns(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name  string
+		files []string
+		want  []wantTrack
+	}{
+		{
+			name: "track artist title",
+			files: []string{
+				"01 - The Artist - Song One.flac",
+				"02. - The Artist - Song Two.m4a",
+			},
+			want: []wantTrack{
+				{title: "Song One", artist: "The Artist", track: "1"},
+				{title: "Song Two", artist: "The Artist", track: "2"},
+			},
+		},
+		{
+			name: "track artist title compact",
+			files: []string{
+				"01-The_Artist-Song_One.m4a",
+				"02.-The_Artist-Song_Two.m4a",
+			},
+			want: []wantTrack{
+				{title: "Song_One", artist: "The_Artist", track: "1"},
+				{title: "Song_Two", artist: "The_Artist", track: "2"},
+			},
+		},
+		{
+			name: "track artist title",
+			files: []string{
+				"01 The Artist - Song One.flac",
+				"02. The Artist - Song Two.flac",
+			},
+			want: []wantTrack{
+				{title: "Song One", artist: "The Artist", track: "1"},
+				{title: "Song Two", artist: "The Artist", track: "2"},
+			},
+		},
+		{
+			name: "artist title",
+			files: []string{
+				"The Artist - Song One.flac",
+				"The Artist - Song Two.flac",
+			},
+			want: []wantTrack{
+				{title: "Song One", artist: "The Artist"},
+				{title: "Song Two", artist: "The Artist"},
+			},
+		},
+		{
+			name: "swapped artist and title",
+			files: []string{
+				"Song One - The Artist.flac",
+				"Song Two - The Artist.flac",
+			},
+			want: []wantTrack{
+				{title: "Song One", artist: "The Artist"},
+				{title: "Song Two", artist: "The Artist"},
+			},
+		},
+		{
+			name: "track title",
+			files: []string{
+				"01 - Song One.flac",
+				"02. - Song Two.flac",
+			},
+			want: []wantTrack{
+				{title: "Song One", track: "1"},
+				{title: "Song Two", track: "2"},
+			},
+		},
+		{
+			name: "single numbered track",
+			files: []string{
+				"01 - Song One.flac",
+			},
+			want: []wantTrack{
+				{title: "Song One", track: "1"},
+			},
+		},
+		{
+			name: "title by artist",
+			files: []string{
+				"Song One by The Artist.flac",
+				"Song Two by The Artist.flac",
+			},
+			want: []wantTrack{
+				{title: "Song One", artist: "The Artist"},
+				{title: "Song Two", artist: "The Artist"},
+			},
+		},
+		{
+			name: "track prefix",
+			files: []string{
+				"track01.flac",
+				"track 2.flac",
+			},
+			want: []wantTrack{
+				{title: "track01", track: "1"},
+				{title: "track 2", track: "2"},
+			},
+		},
+		{
+			name: "bare track numbers",
+			files: []string{
+				"01.flac",
+				"02.flac",
+			},
+			want: []wantTrack{
+				{title: "01", track: "1"},
+				{title: "02", track: "2"},
+			},
+		},
+		{
+			name: "title only",
+			files: []string{
+				"Song One.flac",
+				"Song Two.flac",
+			},
+			want: []wantTrack{
+				{title: "Song One"},
+				{title: "Song Two"},
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			pathTags := makeRelease(tc.files...)
+			enrichFromFilename(pathTags)
+			assertTracks(t, pathTags, tc.want)
+		})
+	}
+}
+
+func TestEnrichFromFilenameTrackArtistTitleTrailingTagIgnored(t *testing.T) {
+	t.Parallel()
+
+	pathTags := makeRelease(
+		"01 The Artist - Song One - live.flac",
+		"02 The Artist - Song Two - studio.flac",
+	)
+	enrichFromFilename(pathTags)
+	assertTracks(t, pathTags, []wantTrack{
+		{title: "Song One", artist: "The Artist", track: "1"},
+		{title: "Song Two", artist: "The Artist", track: "2"},
+	})
+}
+
+// A single "A - B" filename has no evidence for whether it is artist-title or
+// title-artist, so it is treated as artist-title. Swapped detection needs at
+// least two files where one field is constant.
+func TestEnrichFromFilenameSingleFileAmbiguous(t *testing.T) {
+	t.Parallel()
+
+	pathTags := makeRelease("Song One - The Artist.flac")
+	enrichFromFilename(pathTags)
+	assertTracks(t, pathTags, []wantTrack{
+		{title: "The Artist", artist: "Song One"},
+	})
+
+	pathTags = makeRelease("The Artist - Song One.flac")
+	enrichFromFilename(pathTags)
+	assertTracks(t, pathTags, []wantTrack{
+		{title: "Song One", artist: "The Artist"},
+	})
+}
+
+func TestEnrichFromFilenameTrailingTagIgnored(t *testing.T) {
+	t.Parallel()
+
+	pathTags := makeRelease(
+		"01 - The Artist - Song One - live.flac",
+		"02 - The Artist - Song Two - studio.flac",
+	)
+	enrichFromFilename(pathTags)
+	assertTracks(t, pathTags, []wantTrack{
+		{title: "Song One", artist: "The Artist", track: "1"},
+		{title: "Song Two", artist: "The Artist", track: "2"},
+	})
+}
+
+func TestEnrichFromFilenameAbortsMixedPatterns(t *testing.T) {
+	t.Parallel()
+
+	pathTags := makeRelease(
+		"01 - The Artist - Song One.flac",
+		"Song Two by The Artist.flac",
+	)
+	enrichFromFilename(pathTags)
+	assertTracks(t, pathTags, []wantTrack{
+		{},
+		{},
+	})
+}
+
+func TestEnrichFromFilenameAbortsWhenArtistAndTitleVary(t *testing.T) {
+	t.Parallel()
+
+	pathTags := makeRelease(
+		"Song One - Artist A.flac",
+		"Song Two - Artist B.flac",
+	)
+	enrichFromFilename(pathTags)
+	assertTracks(t, pathTags, []wantTrack{
+		{},
+		{},
+	})
+}
+
+func TestEnrichFromFilenameOnlyFillsMissingTags(t *testing.T) {
+	t.Parallel()
+
+	pathTags := makeRelease(
+		"01 - The Artist - Song One.flac",
+		"02 - The Artist - Song Two.flac",
+	)
+	normtag.Set(pathTags[0].Tags, normtag.Title, "Existing Title")
+	normtag.Set(pathTags[0].Tags, normtag.Artist, "Existing Artist")
+	normtag.Set(pathTags[0].Tags, normtag.TrackNumber, "7")
+	normtag.Set(pathTags[1].Tags, normtag.Artist, "Existing Artist")
+
+	enrichFromFilename(pathTags)
+	assertTracks(t, pathTags, []wantTrack{
+		{title: "Existing Title", artist: "Existing Artist", track: "7"},
+		{title: "Song Two", artist: "Existing Artist", track: "2"},
+	})
+}
+
+func TestEnrichFromFilenameSkipsWhenNoMissingTitles(t *testing.T) {
+	t.Parallel()
+
+	pathTags := makeRelease(
+		"01 - The Artist - Song One.flac",
+		"02 - The Artist - Song Two.flac",
+	)
+	normtag.Set(pathTags[0].Tags, normtag.Title, "Song One")
+	normtag.Set(pathTags[1].Tags, normtag.Title, "Song Two")
+
+	enrichFromFilename(pathTags)
+	assert.Empty(t, normtag.Get(pathTags[0].Tags, normtag.Artist))
+	assert.Empty(t, normtag.Get(pathTags[0].Tags, normtag.TrackNumber))
+	assert.Empty(t, normtag.Get(pathTags[1].Tags, normtag.Artist))
+	assert.Empty(t, normtag.Get(pathTags[1].Tags, normtag.TrackNumber))
+}
+
+func TestEnrichFromFilenameMultiDisc(t *testing.T) {
+	t.Parallel()
+
+	pathTags := makeRelease(
+		"disc 1/01 - The Artist - Disc One Song.flac",
+		"disc 2/01 - The Artist - Disc Two Song.flac",
+	)
+	normtag.Set(pathTags[0].Tags, normtag.DiscNumber, "1")
+	normtag.Set(pathTags[1].Tags, normtag.DiscNumber, "2")
+
+	enrichFromFilename(pathTags)
+	assertTracks(t, pathTags, []wantTrack{
+		{title: "Disc One Song", artist: "The Artist", track: "1"},
+		{title: "Disc Two Song", artist: "The Artist", track: "1"},
+	})
+	assert.Equal(t, "1", normtag.Get(pathTags[0].Tags, normtag.DiscNumber))
+	assert.Equal(t, "2", normtag.Get(pathTags[1].Tags, normtag.DiscNumber))
+}
