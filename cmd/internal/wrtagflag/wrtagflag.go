@@ -18,6 +18,7 @@ import (
 
 	"go.senan.xyz/flagconf"
 	"go.senan.xyz/wrtag"
+	"go.senan.xyz/wrtag/acoustid"
 	"go.senan.xyz/wrtag/addon"
 	"go.senan.xyz/wrtag/clientutil"
 	"go.senan.xyz/wrtag/musicbrainz"
@@ -99,6 +100,21 @@ func Config() *wrtag.Config {
 	flag.Var(&rateLimitParser{cfg.CoverArtArchiveClient.Limiter}, "caa-rate-limit", "CoverArtArchive rate limit duration")
 
 	cfg.CoverArtArchiveClient.HTTPClient = &http.Client{Timeout: 30 * time.Second}
+
+	cfg.Chroma = false
+	flag.BoolVar(&cfg.Chroma, "chroma", false, "Use AcoustID fingerprint lookups to add MusicBrainz candidates and write ACOUSTID_FINGERPRINT and ACOUSTID_ID tags")
+
+	cfg.AcoustIDClient.BaseURL = acoustid.DefaultBaseURL
+	flag.StringVar(&cfg.AcoustIDClient.BaseURL, "acoustid-base-url", acoustid.DefaultBaseURL, "AcoustID base URL")
+
+	cfg.AcoustIDClient.Limiter = rate.NewLimiter(rate.Every(time.Second/3), 1)
+	flag.Var(&rateLimitParser{cfg.AcoustIDClient.Limiter}, "acoustid-rate-limit", "AcoustID rate limit duration")
+
+	cfg.AcoustIDClient.HTTPClient = &http.Client{Timeout: acoustid.DefaultTimeout}
+	flag.DurationVar(&cfg.AcoustIDClient.HTTPClient.Timeout, "acoustid-timeout", acoustid.DefaultTimeout, "AcoustID request timeout")
+
+	flag.StringVar(&cfg.AcoustIDClient.APIKey, "acoustid-api-key", "", "AcoustID application API key for chroma lookups")
+	flag.StringVar(&cfg.AcoustIDClient.UserAPIKey, "acoustid-user-api-key", "", "AcoustID user API key for chroma lookups (required for lookups from 2027-01-01)")
 
 	cfg.CoverSources = []musicbrainz.CoverSource{musicbrainz.CoverSourceRelease, musicbrainz.CoverSourceReleaseGroup}
 	flag.Var(&coverSourceParser{sources: &cfg.CoverSources}, "cover-source", "Fetch cover art from the given source, \"release\" or \"release-group\", in order (stackable)")
