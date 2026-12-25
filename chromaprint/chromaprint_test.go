@@ -1,7 +1,6 @@
 package chromaprint
 
 import (
-	"context"
 	"os"
 	"path/filepath"
 	"testing"
@@ -74,34 +73,31 @@ func TestParseOutput(t *testing.T) {
 	}
 }
 
-//nolint:paralleltest // mutates PATH via t.Setenv
 func TestCalculateMissingFpcalc(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
 
-	_, err := Calculate(context.Background(), "track.flac")
+	_, err := Calculate(t.Context(), "track.flac")
 	require.ErrorIs(t, err, ErrNoFpcalc)
 }
 
-//nolint:paralleltest // mutates PATH via t.Setenv
 func TestCalculate(t *testing.T) {
 	dir := t.TempDir()
 	fpcalc := filepath.Join(dir, FpcalcCommand)
 	require.NoError(t, os.WriteFile(fpcalc, []byte("#!/bin/sh\necho 'DURATION=61.5'\necho 'FINGERPRINT=AQADtTest'\n"), 0o755))
 	t.Setenv("PATH", dir)
 
-	got, err := Calculate(context.Background(), "track.flac")
+	got, err := Calculate(t.Context(), "track.flac")
 	require.NoError(t, err)
 	assert.Equal(t, Fingerprint{Duration: 61, Fingerprint: "AQADtTest"}, got)
 }
 
-//nolint:paralleltest // mutates PATH via t.Setenv
 func TestCalculateFailure(t *testing.T) {
 	dir := t.TempDir()
 	fpcalc := filepath.Join(dir, FpcalcCommand)
 	require.NoError(t, os.WriteFile(fpcalc, []byte("#!/bin/sh\necho 'cannot read file' >&2\nexit 1\n"), 0o755))
 	t.Setenv("PATH", dir)
 
-	_, err := Calculate(context.Background(), "track.flac")
+	_, err := Calculate(t.Context(), "track.flac")
 	require.ErrorContains(t, err, "run fpcalc")
 	require.ErrorContains(t, err, "cannot read file")
 }

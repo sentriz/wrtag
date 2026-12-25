@@ -1,7 +1,6 @@
 package acoustid
 
 import (
-	"context"
 	"net/http"
 	"net/http/httptest"
 	"sync/atomic"
@@ -53,7 +52,7 @@ func TestLookup(t *testing.T) {
 		UserAPIKey: "user-key",
 		HTTPClient: server.Client(),
 	}
-	resp, err := client.Lookup(context.Background(), "FP1", 123, "recordings releases")
+	resp, err := client.Lookup(t.Context(), "FP1", 123, "recordings releases")
 	require.NoError(t, err)
 	require.Len(t, resp.Results, 1)
 	assert.Equal(t, "acoustid-1", resp.Results[0].ID)
@@ -68,7 +67,10 @@ func TestLookupRetriesPOST(t *testing.T) {
 
 	var attempts atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		require.NoError(t, r.ParseForm())
+		if !assert.NoError(t, r.ParseForm()) {
+			http.Error(w, "parse form", http.StatusBadRequest)
+			return
+		}
 		assert.Equal(t, "FP1", r.Form.Get("fingerprint"))
 		assert.Equal(t, "123", r.Form.Get("duration"))
 
@@ -90,7 +92,7 @@ func TestLookupRetriesPOST(t *testing.T) {
 		APIKey:     "key",
 		HTTPClient: clientutil.Wrap(server.Client(), clientutil.WithRetry(5)),
 	}
-	resp, err := client.Lookup(context.Background(), "FP1", 123, "recordings releases")
+	resp, err := client.Lookup(t.Context(), "FP1", 123, "recordings releases")
 	require.NoError(t, err)
 	require.Len(t, resp.Results, 1)
 	assert.Equal(t, "acoustid-1", resp.Results[0].ID)
@@ -106,7 +108,7 @@ func TestLookupAPIError(t *testing.T) {
 	defer server.Close()
 
 	client := &Client{BaseURL: server.URL, APIKey: "key", HTTPClient: server.Client()}
-	_, err := client.Lookup(context.Background(), "FP1", 123, "recordings releases")
+	_, err := client.Lookup(t.Context(), "FP1", 123, "recordings releases")
 	require.ErrorContains(t, err, "invalid fingerprint")
 }
 
@@ -120,7 +122,7 @@ func TestLookupHTTPError(t *testing.T) {
 	defer server.Close()
 
 	client := &Client{BaseURL: server.URL, APIKey: "key", HTTPClient: server.Client()}
-	_, err := client.Lookup(context.Background(), "FP1", 123, "recordings releases")
+	_, err := client.Lookup(t.Context(), "FP1", 123, "recordings releases")
 	require.ErrorContains(t, err, "502")
 	require.ErrorContains(t, err, "upstream failed")
 }
@@ -129,7 +131,7 @@ func TestLookupRequiresAPIKey(t *testing.T) {
 	t.Parallel()
 
 	client := &Client{}
-	_, err := client.Lookup(context.Background(), "FP1", 123, "recordings releases")
+	_, err := client.Lookup(t.Context(), "FP1", 123, "recordings releases")
 	require.ErrorIs(t, err, ErrMissingAPIKey)
 }
 
@@ -143,7 +145,7 @@ func TestLookupSendsOptionalUserKey(t *testing.T) {
 	defer server.Close()
 
 	client := &Client{BaseURL: server.URL, APIKey: "key", HTTPClient: server.Client()}
-	_, err := client.Lookup(context.Background(), "FP1", 123, "recordings releases")
+	_, err := client.Lookup(t.Context(), "FP1", 123, "recordings releases")
 	require.NoError(t, err)
 }
 
@@ -155,11 +157,14 @@ func TestSubmitSingle(t *testing.T) {
 		assert.Equal(t, "/submit", r.URL.Path)
 		assert.Equal(t, "app-key", r.Header.Get("Acoustid-App-Key"))
 		assert.Equal(t, "user-key", r.Header.Get("Acoustid-User-Key"))
-		require.NoError(t, r.ParseForm())
+		if !assert.NoError(t, r.ParseForm()) {
+			http.Error(w, "parse form", http.StatusBadRequest)
+			return
+		}
 		assert.Equal(t, "json", r.Form.Get("format"))
 		assert.Equal(t, "1.2.3", r.Form.Get("clientversion"))
 		assert.Equal(t, "641", r.Form.Get("duration"))
-		assert.Equal(t, "", r.Form.Get("duration.0"))
+		assert.Empty(t, r.Form.Get("duration.0"))
 		assert.Equal(t, "FP1", r.Form.Get("fingerprint"))
 		assert.Equal(t, "rec-1", r.Form.Get("mbid"))
 		assert.Equal(t, "Track 1", r.Form.Get("track"))
@@ -182,7 +187,7 @@ func TestSubmitSingle(t *testing.T) {
 		ClientVersion: "1.2.3",
 		HTTPClient:    server.Client(),
 	}
-	resp, err := client.Submit(context.Background(), []Submission{{
+	resp, err := client.Submit(t.Context(), []Submission{{
 		Fingerprint: "FP1",
 		Duration:    641,
 		MBID:        "rec-1",
@@ -207,15 +212,18 @@ func TestSubmitBatch(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, http.MethodPost, r.Method)
 		assert.Equal(t, "/submit", r.URL.Path)
-		require.NoError(t, r.ParseForm())
+		if !assert.NoError(t, r.ParseForm()) {
+			http.Error(w, "parse form", http.StatusBadRequest)
+			return
+		}
 		assert.Equal(t, "641", r.Form.Get("duration.0"))
 		assert.Equal(t, "FP1", r.Form.Get("fingerprint.0"))
 		assert.Equal(t, "rec-1", r.Form.Get("mbid.0"))
 		assert.Equal(t, "123", r.Form.Get("duration.1"))
 		assert.Equal(t, "FP2", r.Form.Get("fingerprint.1"))
-		assert.Equal(t, "", r.Form.Get("mbid.1"))
+		assert.Empty(t, r.Form.Get("mbid.1"))
 		assert.Equal(t, "Track 2", r.Form.Get("track.1"))
-		assert.Equal(t, "", r.Form.Get("duration"))
+		assert.Empty(t, r.Form.Get("duration"))
 
 		_, _ = w.Write([]byte(`{"status":"ok","submissions":[{"index":0,"id":1,"status":"pending"},{"index":1,"id":2,"status":"pending"}]}`))
 	}))
@@ -227,7 +235,7 @@ func TestSubmitBatch(t *testing.T) {
 		UserAPIKey: "user-key",
 		HTTPClient: server.Client(),
 	}
-	resp, err := client.Submit(context.Background(), []Submission{
+	resp, err := client.Submit(t.Context(), []Submission{
 		{Fingerprint: "FP1", Duration: 641, MBID: "rec-1"},
 		{Fingerprint: "FP2", Duration: 123, Track: "Track 2"},
 	})
@@ -242,7 +250,10 @@ func TestSubmitRetriesPOST(t *testing.T) {
 
 	var attempts atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		require.NoError(t, r.ParseForm())
+		if !assert.NoError(t, r.ParseForm()) {
+			http.Error(w, "parse form", http.StatusBadRequest)
+			return
+		}
 		assert.Equal(t, "FP1", r.Form.Get("fingerprint"))
 		assert.Equal(t, "123", r.Form.Get("duration"))
 
@@ -262,7 +273,7 @@ func TestSubmitRetriesPOST(t *testing.T) {
 		UserAPIKey: "user-key",
 		HTTPClient: clientutil.Wrap(server.Client(), clientutil.WithRetry(5)),
 	}
-	resp, err := client.Submit(context.Background(), []Submission{{Fingerprint: "FP1", Duration: 123}})
+	resp, err := client.Submit(t.Context(), []Submission{{Fingerprint: "FP1", Duration: 123}})
 	require.NoError(t, err)
 	require.Len(t, resp.Submissions, 1)
 	assert.Equal(t, int32(2), attempts.Load())
@@ -272,14 +283,14 @@ func TestSubmitRequiresKeys(t *testing.T) {
 	t.Parallel()
 
 	client := &Client{}
-	_, err := client.Submit(context.Background(), []Submission{{Fingerprint: "FP1", Duration: 1}})
+	_, err := client.Submit(t.Context(), []Submission{{Fingerprint: "FP1", Duration: 1}})
 	require.ErrorIs(t, err, ErrMissingAPIKey)
 
 	client.APIKey = "app-key"
-	_, err = client.Submit(context.Background(), []Submission{{Fingerprint: "FP1", Duration: 1}})
+	_, err = client.Submit(t.Context(), []Submission{{Fingerprint: "FP1", Duration: 1}})
 	require.ErrorIs(t, err, ErrMissingUserKey)
 
 	client.UserAPIKey = "user-key"
-	_, err = client.Submit(context.Background(), []Submission{{Fingerprint: "", Duration: 1}})
+	_, err = client.Submit(t.Context(), []Submission{{Fingerprint: "", Duration: 1}})
 	require.ErrorIs(t, err, ErrInvalidSubmission)
 }

@@ -1,7 +1,6 @@
 package wrtag
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -10,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -85,6 +85,7 @@ func TestSubmissionFromTags(t *testing.T) {
 	}, command)
 }
 
+//nolint:paralleltest // mutates PATH via t.Setenv
 func TestSubmitPathsChunksAndMetadata(t *testing.T) {
 	const numTracks = submitBatchSize + 1
 
@@ -152,7 +153,7 @@ func TestSubmitPathsChunksAndMetadata(t *testing.T) {
 		HTTPClient: server.Client(),
 		Limiter:    rate.NewLimiter(rate.Inf, 1),
 	}
-	require.NoError(t, SubmitPaths(context.Background(), client, []string{dir}))
+	require.NoError(t, SubmitPaths(t.Context(), client, []string{dir}))
 
 	mu.Lock()
 	defer mu.Unlock()
@@ -181,18 +182,22 @@ func TestSubmitPathsChunksAndMetadata(t *testing.T) {
 	assert.Empty(t, first.Get("fingerprint"))
 
 	second := forms[1]
-	assert.Equal(t, fmt.Sprintf("%d", 100+64), second.Get("duration"))
+	assert.Equal(t, strconv.Itoa(100+64), second.Get("duration"))
 	assert.Equal(t, "FP64", second.Get("fingerprint"))
 	assert.Empty(t, second.Get("duration.0"))
 }
 
 func TestSubmitPathsRequiresKeys(t *testing.T) {
-	require.ErrorIs(t, SubmitPaths(context.Background(), nil, nil), acoustid.ErrMissingAPIKey)
-	require.ErrorIs(t, SubmitPaths(context.Background(), &acoustid.Client{}, nil), acoustid.ErrMissingAPIKey)
-	require.ErrorIs(t, SubmitPaths(context.Background(), &acoustid.Client{APIKey: "app"}, nil), acoustid.ErrMissingUserKey)
+	t.Parallel()
+
+	require.ErrorIs(t, SubmitPaths(t.Context(), nil, nil), acoustid.ErrMissingAPIKey)
+	require.ErrorIs(t, SubmitPaths(t.Context(), &acoustid.Client{}, nil), acoustid.ErrMissingAPIKey)
+	require.ErrorIs(t, SubmitPaths(t.Context(), &acoustid.Client{APIKey: "app"}, nil), acoustid.ErrMissingUserKey)
 }
 
 func TestSubmitPathsSkipsKnownAcoustID(t *testing.T) {
+	t.Parallel()
+
 	var mu sync.Mutex
 	var calls int
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -217,13 +222,15 @@ func TestSubmitPathsSkipsKnownAcoustID(t *testing.T) {
 		UserAPIKey: "user-key",
 		HTTPClient: server.Client(),
 	}
-	require.NoError(t, SubmitPaths(context.Background(), client, []string{dir}))
+	require.NoError(t, SubmitPaths(t.Context(), client, []string{dir}))
 	mu.Lock()
 	defer mu.Unlock()
 	assert.Zero(t, calls)
 }
 
 func TestWalkAudioFilesSymlinkRoot(t *testing.T) {
+	t.Parallel()
+
 	realDir := t.TempDir()
 	track := filepath.Join(realDir, "track.flac")
 	copyEmptyFLACForSubmit(t, track)
@@ -240,6 +247,7 @@ func TestWalkAudioFilesSymlinkRoot(t *testing.T) {
 	assert.Equal(t, "track.flac", filepath.Base(paths[0]))
 }
 
+//nolint:paralleltest // mutates PATH via t.Setenv
 func TestMatchChromaTracksRetriesFailedLookup(t *testing.T) {
 	setupFakeFpcalcForSubmit(t, map[string]chromaprint.Fingerprint{
 		"track1.flac": {Duration: 100, Fingerprint: "FP1"},
@@ -273,7 +281,7 @@ func TestMatchChromaTracksRetriesFailedLookup(t *testing.T) {
 	}
 	pathTags := []PathTags{{Path: "/music/track1.flac", Tags: map[string][]string{}}}
 
-	first := matchChromaTracks(context.Background(), cfg, pathTags)
+	first := matchChromaTracks(t.Context(), cfg, pathTags)
 	require.Len(t, first, 1)
 	assert.False(t, first[0].lookupComplete)
 	dest := map[string][]string{}
@@ -281,7 +289,7 @@ func TestMatchChromaTracksRetriesFailedLookup(t *testing.T) {
 	assert.Empty(t, normtag.Get(dest, normtag.AcoustIDFingerprint))
 	assert.False(t, shouldSubmitChromaMatch(first[0], dest))
 
-	second := matchChromaTracks(context.Background(), cfg, pathTags)
+	second := matchChromaTracks(t.Context(), cfg, pathTags)
 	require.Len(t, second, 1)
 	assert.True(t, second[0].lookupComplete)
 	priorTags := dest // first import left no fingerprint tag
@@ -294,7 +302,7 @@ func TestMatchChromaTracksRetriesFailedLookup(t *testing.T) {
 	assert.False(t, shouldSubmitChromaMatch(second[0], dest))
 }
 
-func setupFakeFpcalcForSubmit(t *testing.T, outputs map[string]chromaprint.Fingerprint) string {
+func setupFakeFpcalcForSubmit(t *testing.T, outputs map[string]chromaprint.Fingerprint) {
 	t.Helper()
 
 	binDir := t.TempDir()
@@ -321,7 +329,6 @@ func setupFakeFpcalcForSubmit(t *testing.T, outputs map[string]chromaprint.Finge
 	require.NoError(t, os.WriteFile(binPath, []byte(script.String()), 0o755))
 	t.Setenv("FAKE_FPCALC_LOG", logPath)
 	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
-	return logPath
 }
 
 func copyEmptyFLACForSubmit(t *testing.T, path string) {

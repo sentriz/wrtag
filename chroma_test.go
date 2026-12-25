@@ -59,9 +59,7 @@ func TestConsensusReleaseIDs(t *testing.T) {
 
 	many := make([]chromaMatch, 7)
 	for i := range many {
-		for _, id := range []string{"r1", "r2", "r3", "r4", "r5", "r6"} {
-			many[i].releaseIDs = append(many[i].releaseIDs, id)
-		}
+		many[i].releaseIDs = append(many[i].releaseIDs, []string{"r1", "r2", "r3", "r4", "r5", "r6"}...)
 	}
 	assert.Equal(t, []string{"r1", "r2", "r3", "r4", "r5"}, consensusReleaseIDs(many, 0.6, 5))
 }
@@ -177,4 +175,28 @@ func diffReleaseScore(release *musicbrainz.Release, tagFiles []map[string][]stri
 	tracks := releaseTracks(release.Media)
 	score, _ := diffRelease(nil, release, mapFunc(tracks, func(_ int, tm releaseTrack) musicbrainz.Track { return tm.track }), tagFiles, trackRecordingIDs)
 	return score
+}
+
+func TestSelectReleaseCandidatePrefersTrackCountMatch(t *testing.T) {
+	t.Parallel()
+
+	pathTags := []PathTags{
+		{Path: "/music/1.flac", Tags: map[string][]string{}},
+		{Path: "/music/2.flac", Tags: map[string][]string{}},
+		{Path: "/music/3.flac", Tags: map[string][]string{}},
+	}
+	trackRecordingIDs := [][]string{{"rec-1"}, {"rec-2"}, {"rec-3"}}
+
+	mismatched := makeReleaseWithRecordings("rec-1", "rec-2", "rec-3", "rec-4", "rec-5")
+	mismatched.ID = "mismatched"
+	compatible := makeReleaseWithRecordings("rec-1", "rec-2", "rec-other")
+	compatible.ID = "compatible"
+
+	release, tracks, _, _ := selectReleaseCandidate(nil, []releaseCandidate{
+		{release: mismatched, trackRecordingIDs: trackRecordingIDs},
+		{release: compatible, trackRecordingIDs: trackRecordingIDs},
+	}, pathTags)
+	require.NotNil(t, release)
+	assert.Equal(t, "compatible", release.ID)
+	assert.Len(t, tracks, len(pathTags))
 }

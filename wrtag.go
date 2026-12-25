@@ -190,22 +190,7 @@ func ProcessDir(
 		return nil, fmt.Errorf("search musicbrainz: %w", musicbrainz.ErrNoResults)
 	}
 
-	tagsOnly := mapFunc(pathTags, func(_ int, pt PathTags) map[string][]string { return pt.Tags })
-	var release *musicbrainz.Release
-	var selectedTracks []releaseTrack
-	var score float64
-	var diff []Diff
-	for _, candidate := range candidates {
-		if candidate.release == nil {
-			continue
-		}
-		candidateTracks := releaseTracks(candidate.release.Media)
-		tracksOnly := mapFunc(candidateTracks, func(_ int, tm releaseTrack) musicbrainz.Track { return tm.track })
-		candidateScore, candidateDiff := diffRelease(cfg.DiffWeights, candidate.release, tracksOnly, tagsOnly, candidate.trackRecordingIDs)
-		if release == nil || candidateScore > score {
-			release, selectedTracks, score, diff = candidate.release, candidateTracks, candidateScore, candidateDiff
-		}
-	}
+	release, selectedTracks, score, diff := selectReleaseCandidate(cfg.DiffWeights, candidates, pathTags)
 	if release == nil {
 		return nil, fmt.Errorf("search musicbrainz: %w", musicbrainz.ErrNoResults)
 	}

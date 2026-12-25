@@ -133,6 +133,11 @@ func chromaCandidates(ctx context.Context, cfg *Config, matches []chromaMatch) [
 			slog.WarnContext(ctx, "fetch musicbrainz candidate", "release_id", releaseID, "err", err)
 			continue
 		}
+		tracks := releaseTracks(release.Media)
+		if len(tracks) != len(matches) {
+			slog.DebugContext(ctx, "skip chroma candidate with mismatched track count", "release_id", releaseID, "local_tracks", len(matches), "release_tracks", len(tracks))
+			continue
+		}
 		candidates = append(candidates, releaseCandidate{
 			release:           release,
 			trackRecordingIDs: recordingIDs,
@@ -210,6 +215,34 @@ func mergeTrackRecordingIDs(a, b [][]string) [][]string {
 		merged[i] = ids
 	}
 	return merged
+}
+
+// selectReleaseCandidate picks the best-scoring candidate, preferring one whose
+// track count matches the local release so an incompatible higher-scoring
+// candidate cannot mask a compatible one.
+func selectReleaseCandidate(weights DiffWeights, candidates []releaseCandidate, pathTags []PathTags) (*musicbrainz.Release, []releaseTrack, float64, []Diff) {
+	tagsOnly := mapFunc(pathTags, func(_ int, pt PathTags) map[string][]string { return pt.Tags })
+	var (
+		release         *musicbrainz.Release
+		selectedTracks  []releaseTrack
+		selectedCountOK bool
+		score           float64
+		diff            []Diff
+	)
+	for _, candidate := range candidates {
+		if candidate.release == nil {
+			continue
+		}
+		candidateTracks := releaseTracks(candidate.release.Media)
+		countOK := len(candidateTracks) == len(pathTags)
+		tracksOnly := mapFunc(candidateTracks, func(_ int, tm releaseTrack) musicbrainz.Track { return tm.track })
+		candidateScore, candidateDiff := diffRelease(weights, candidate.release, tracksOnly, tagsOnly, candidate.trackRecordingIDs)
+		if release == nil || (countOK && !selectedCountOK) || (countOK == selectedCountOK && candidateScore > score) {
+			release, selectedTracks, score, diff = candidate.release, candidateTracks, candidateScore, candidateDiff
+			selectedCountOK = countOK
+		}
+	}
+	return release, selectedTracks, score, diff
 }
 
 // diffRelease scores a release like DiffRelease, blending in the fraction of
