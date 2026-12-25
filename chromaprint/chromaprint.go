@@ -16,8 +16,9 @@ import (
 )
 
 var (
-	ErrNoFpcalc      = errors.New("fpcalc not found in PATH")
-	ErrInvalidOutput = errors.New("invalid fpcalc output")
+	ErrNoFpcalc         = errors.New("fpcalc not found in PATH")
+	ErrInvalidOutput    = errors.New("invalid fpcalc output")
+	ErrEmptyFingerprint = errors.New("empty fingerprint")
 )
 
 const FpcalcCommand = "fpcalc"
@@ -52,6 +53,9 @@ func Calculate(ctx context.Context, path string) (Fingerprint, error) {
 
 	if err := cmd.Run(); err != nil {
 		if stderr.Len() > 0 {
+			if strings.Contains(stderr.String(), "Empty fingerprint") {
+				return Fingerprint{}, fmt.Errorf("%w: run fpcalc: %w: stderr: %q", ErrEmptyFingerprint, err, stderr.String())
+			}
 			return Fingerprint{}, fmt.Errorf("run fpcalc: %w: stderr: %q", err, stderr.String())
 		}
 		return Fingerprint{}, fmt.Errorf("run fpcalc: %w", err)

@@ -2,6 +2,7 @@ package wrtag
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"slices"
 
@@ -62,6 +63,10 @@ func matchChromaTracks(ctx context.Context, cfg *Config, pathTags []PathTags) []
 		grp.Go(func() error {
 			fp, err := chromaprint.Calculate(ctx, pt.Path)
 			if err != nil {
+				if errors.Is(err, chromaprint.ErrEmptyFingerprint) {
+					slog.DebugContext(ctx, "skip track with empty fingerprint", "path", pt.Path)
+					return nil
+				}
 				slog.WarnContext(ctx, "fingerprint track", "path", pt.Path, "err", err)
 				return nil
 			}

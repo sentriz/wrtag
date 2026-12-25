@@ -162,6 +162,10 @@ func SubmitPaths(ctx context.Context, client *acoustid.Client, roots []string) e
 		props, _ := tags.ReadProperties(path)
 		fingerprint, duration, err := fingerprintForSubmit(ctx, path, existing, props)
 		if err != nil {
+			if errors.Is(err, chromaprint.ErrEmptyFingerprint) {
+				slog.DebugContext(ctx, "skip track with empty fingerprint", "path", path)
+				return nil
+			}
 			errs = append(errs, fmt.Errorf("fingerprint %q: %w", path, err))
 			return nil
 		}

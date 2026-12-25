@@ -247,6 +247,28 @@ func TestWalkAudioFilesSymlinkRoot(t *testing.T) {
 	assert.Equal(t, "track.flac", filepath.Base(paths[0]))
 }
 
+func TestSubmitPathsSkipsEmptyFingerprint(t *testing.T) {
+	binDir := t.TempDir()
+	fpcalc := filepath.Join(binDir, chromaprint.FpcalcCommand)
+	require.NoError(t, os.WriteFile(fpcalc, []byte("#!/bin/sh\necho 'ERROR: Empty fingerprint' >&2\nexit 2\n"), 0o755))
+	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	dir := t.TempDir()
+	copyEmptyFLACForSubmit(t, filepath.Join(dir, "short.flac"))
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "should not submit an empty fingerprint", http.StatusTeapot)
+	}))
+	t.Cleanup(server.Close)
+	client := &acoustid.Client{
+		BaseURL:    server.URL,
+		APIKey:     "app-key",
+		UserAPIKey: "user-key",
+		HTTPClient: server.Client(),
+	}
+	require.NoError(t, SubmitPaths(t.Context(), client, []string{dir}))
+}
+
 //nolint:paralleltest // mutates PATH via t.Setenv
 func TestMatchChromaTracksRetriesFailedLookup(t *testing.T) {
 	setupFakeFpcalcForSubmit(t, map[string]chromaprint.Fingerprint{

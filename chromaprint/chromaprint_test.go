@@ -101,3 +101,14 @@ func TestCalculateFailure(t *testing.T) {
 	require.ErrorContains(t, err, "run fpcalc")
 	require.ErrorContains(t, err, "cannot read file")
 }
+
+func TestCalculateEmptyFingerprint(t *testing.T) {
+	dir := t.TempDir()
+	fpcalc := filepath.Join(dir, FpcalcCommand)
+	require.NoError(t, os.WriteFile(fpcalc, []byte("#!/bin/sh\necho 'ERROR: Empty fingerprint' >&2\nexit 2\n"), 0o755))
+	t.Setenv("PATH", dir)
+
+	_, err := Calculate(t.Context(), "track.flac")
+	require.ErrorIs(t, err, ErrEmptyFingerprint)
+	require.ErrorContains(t, err, "Empty fingerprint")
+}
