@@ -1,0 +1,31 @@
+env WRTAG_PATH_FORMAT='albums/{{ .Release.Title | safepath }}/{{ .Track.Position }}{{ .Ext }}'
+env WRTAG_ACOUSTID_BASE_URL='file:///testdata/responses/acoustid-no-match/v2'
+env WRTAG_ACOUSTID_RATE_LIMIT=0
+env WRTAG_ACOUSTID_API_KEY=app-key
+env WRTAG_ACOUSTID_USER_API_KEY=user-key
+
+# -chroma-submit fingerprints, matches with tags, and submits unknown fingerprints
+env WRTAG_CHROMA_SUBMIT=true
+exec tag write fallback/01.flac title 'Alarms'
+exec tag write fallback/02.flac title 'The Bells'
+exec tag write fallback/03.flac title 'The Bells (Festival mix)'
+exec tag write fallback/*.flac artist 'Jeff Mills'
+exec tag write fallback/*.flac albumartist 'Jeff Mills'
+exec tag write fallback/*.flac album 'Kat Moda'
+exec tag write fallback/*.flac label 'Purpose Maker'
+exec tag write fallback/*.flac catalognumber 'PMD002'
+exec tag write fallback/*.flac media 'Digital Media'
+exec wrtag copy fallback
+stderr 'matched.*100.00%'
+stderr 'submitted acoustid fingerprints'
+exec tag check 'albums/Kat Moda/1.flac' acoustid_fingerprint AQADtTestFingerprint , acoustid_id ,
+
+# an explicit submit command sends stored or computed fingerprints
+exec tag write lib/a.flac title 'A'
+exec tag write lib/a.flac musicbrainz_trackid rec-a
+exec wrtag submit lib
+stderr 'submitted acoustid fingerprints'
+
+env WRTAG_ACOUSTID_API_KEY=''
+! exec wrtag submit lib
+stderr 'acoustid application API key'

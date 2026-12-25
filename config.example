@@ -4,10 +4,12 @@
 #path-format /mnt/music/albums/{{ artistsEn .Release.Artists | sort | join "; " | safepath }}/({{ .Release.ReleaseGroup.FirstReleaseDate.Year }}) {{ releaseOrGroupEn .Release | safepath }}{{ with disambiguation .Release }} ({{ . | safepath }}){{ end }}/{{ pad0 2 .Track.Position }}.{{ .Media.TrackCount | pad0 2 }} {{ if isCompilation .Release.ReleaseGroup }}{{ artistsEnString .Track.Artists | safepath }} - {{ end }}{{ .Track.Title | safepath }}{{ .Ext }}
 
 # opt in to AcoustID fingerprint matching during import. requires fpcalc in your PATH.
-# the application API key is required for lookups. the user API key is sent with
-# lookups, and AcoustID will require it for lookups from 2027-01-01.
+# the application API key is required for lookups and submissions. the user API key
+# is sent with lookups (required by AcoustID from 2027-01-01) and is required for
+# submissions. enable chroma-submit to submit fingerprints AcoustID had no match for.
 
 #chroma true
+#chroma-submit true
 #acoustid-api-key your-application-api-key
 #acoustid-user-api-key your-user-api-key
 #acoustid-base-url https://api.acoustid.org/v2/

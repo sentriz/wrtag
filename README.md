@@ -28,6 +28,7 @@ To describe the general workflow:
    - [Tool `wrtag`](#tool-wrtag)
      - [Importing new music](#importing-new-music)
      - [Re-tagging already imported music](#re-tagging-already-imported-music)
+     - [Submitting fingerprints](#submitting-fingerprints)
      - [Available operations](#available-operations)
    - [Tool `wrtagweb`](#tool-wrtagweb)
      - [API](#api)
@@ -139,6 +140,18 @@ $ wrtag sync "/my/music/Tame Impala"  # find all releases in "Tame Impala/" and 
 $ wrtag sync -age-older 24h           # find all releases older than 1 day and re-tag
 $ wrtag sync -num-workers 16          # process a maximum of 16 releases at a time
 ```
+
+### Submitting fingerprints
+
+`wrtag submit [path...]` fingerprints audio files under the given paths (or the configured `path-format` root when no paths are given) and submits them to AcoustID in chunks of 64. It sends `MUSICBRAINZ_TRACKID` when present, or file metadata otherwise.
+
+```console
+$ wrtag submit                        # submit the whole library
+$ wrtag submit "/my/music/Artist"     # submit a specific path
+```
+
+> [!NOTE]
+> `submit` requires both `-acoustid-api-key` and `-acoustid-user-api-key`.
 
 ### Available operations
 
@@ -427,15 +440,16 @@ Global configuration is used by all tools. Any option can be provided with a CLI
 
 | CLI argument      | Environment variable   | Config file key  | Description                                                                                                                |
 | ----------------- | ---------------------- | ---------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| -acoustid-api-key | WRTAG_ACOUSTID_API_KEY | acoustid-api-key | AcoustID application API key for chroma lookups                                                                           |
+| -acoustid-api-key | WRTAG_ACOUSTID_API_KEY | acoustid-api-key | AcoustID application API key for chroma lookups and submissions                                                             |
 | -acoustid-base-url | WRTAG_ACOUSTID_BASE_URL | acoustid-base-url | AcoustID base URL (default "<https://api.acoustid.org/v2/>")                                                            |
 | -acoustid-rate-limit | WRTAG_ACOUSTID_RATE_LIMIT | acoustid-rate-limit | AcoustID rate limit duration (default 333.333333ms)                                                                  |
 | -acoustid-timeout | WRTAG_ACOUSTID_TIMEOUT | acoustid-timeout | AcoustID request timeout (default 30s)                                                                                    |
-| -acoustid-user-api-key | WRTAG_ACOUSTID_USER_API_KEY | acoustid-user-api-key | AcoustID user API key for chroma lookups (required for lookups from 2027-01-01)                                    |
+| -acoustid-user-api-key | WRTAG_ACOUSTID_USER_API_KEY | acoustid-user-api-key | AcoustID user API key for chroma submissions and lookups (required for lookups from 2027-01-01)                     |
 | -addon            | WRTAG_ADDON            | addon            | Define an addon for extra metadata writing (see [Addons](#addons)) (stackable)                                             |
 | -caa-base-url     | WRTAG_CAA_BASE_URL     | caa-base-url     | CoverArtArchive base URL (default "<https://coverartarchive.org/>")                                                        |
 | -caa-rate-limit   | WRTAG_CAA_RATE_LIMIT   | caa-rate-limit   | CoverArtArchive rate limit duration                                                                                        |
 | -chroma           | WRTAG_CHROMA           | chroma           | Use AcoustID fingerprint lookups to add MusicBrainz candidates and write ACOUSTID_FINGERPRINT and ACOUSTID_ID tags        |
+| -chroma-submit    | WRTAG_CHROMA_SUBMIT    | chroma-submit    | Submit fingerprints without an AcoustID match after chroma matching (implies chroma)                                         |
 | -config           | WRTAG_CONFIG           | config           | Print the parsed config and exit                                                                                           |
 | -config-path      | WRTAG_CONFIG_PATH      | config-path      | Path to config file (default "$XDG_CONFIG_HOME/wrtag/config")                                                              |
 | -cover-max-size   | WRTAG_COVER_MAX_SIZE   | cover-max-size   | Maximum size in B, KiB, MiB, or GiB for fetched cover art (default 8MiB)                                                   |
@@ -677,14 +691,16 @@ Tags currently written are
 
 The optional `chroma` mode uses [Chromaprint](https://acoustid.org/chromaprint)/[AcoustID](https://acoustid.org/) audio fingerprints to add MusicBrainz candidate releases during matching, and writes `ACOUSTID_FINGERPRINT` and `ACOUSTID_ID` tags to imported files.
 
-Enable it with `-chroma`, `WRTAG_CHROMA=true`, or `chroma true` in the config file. Source tracks are fingerprinted before matching, up to 4 at a time; the configured AcoustID rate limit still serializes lookup requests. When a release MBID is already known from tags or the `-mbid` option, fingerprinting and AcoustID lookups are skipped.
+Enable it with `-chroma`, `WRTAG_CHROMA=true`, or `chroma true` in the config file. Source tracks are fingerprinted before matching, up to 4 at a time; the configured AcoustID rate limit still serializes lookup and submission requests. When a release MBID is already known from tags or the `-mbid` option, fingerprinting and AcoustID lookups are skipped.
 
-AcoustID results with a score of at least 0.5 supply recording and release IDs; releases present in more than 60% of the tracks (up to 5) are fetched from MusicBrainz and merged with the normal tag-based candidate before scoring. Candidates are scored with the normal tag diff plus a weight of 10 for matched MusicBrainz recording IDs. Recording ID matching is order-independent: a candidate gets credit for each local track whose AcoustID recording IDs appear anywhere in the candidate release, so reordered tracks or extra tracks do not skew the comparison (track count compatibility is still checked separately). The shared retry transport only retries request bodies when a client explicitly opts in; AcoustID lookups do, so a rate-limited lookup can be resent while arbitrary POST requests are not duplicated.
+AcoustID results with a score of at least 0.5 supply recording and release IDs; releases present in more than 60% of the tracks (up to 5) are fetched from MusicBrainz and merged with the normal tag-based candidate before scoring. Candidates are scored with the normal tag diff plus a weight of 10 for matched MusicBrainz recording IDs. Recording ID matching is order-independent: a candidate gets credit for each local track whose AcoustID recording IDs appear anywhere in the candidate release, so reordered tracks or extra tracks do not skew the comparison (track count compatibility is still checked separately). The shared retry transport only retries request bodies when a client explicitly opts in; AcoustID lookups and submissions do, so a rate-limited POST can be resent while arbitrary POST requests are not duplicated.
+
+Add `-chroma-submit`, `WRTAG_CHROMA_SUBMIT=true`, or `chroma-submit true` to submit newly fingerprinted tracks that AcoustID had no match for after an import completes. `-chroma-submit` implies `-chroma`. Submissions include matched MusicBrainz recording IDs and file metadata, are sent in chunks of 64, and skip tracks that already have `ACOUSTID_ID` or the same `ACOUSTID_FINGERPRINT` so repeated imports and syncs do not resubmit them. A track is not submitted if its lookup failed; it will be tried again on the next import. A failed submission logs a warning and does not fail the import. Fingerprint submissions from a library or directory can also be sent manually with [`wrtag submit`](#submitting-fingerprints).
 
 Only destination files are tagged. Source files are never modified, and fingerprints and lookup results are reused only within the same import operation rather than cached across processes, so transient lookup failures are retried on the next run. A lookup or `fpcalc` failure logs a warning and falls back to normal tag-based matching.
 
 > [!NOTE]
-> Chroma requires the [`fpcalc`](https://acoustid.org/chromaprint) program to be available in your `$PATH`. Set an AcoustID application key with `-acoustid-api-key` for lookups. The optional `-acoustid-user-api-key` is sent with lookups; AcoustID will require a user key for lookups starting 2027-01-01. Request settings can be configured with `-acoustid-base-url`, `-acoustid-rate-limit`, and `-acoustid-timeout`.
+> Chroma requires the [`fpcalc`](https://acoustid.org/chromaprint) program to be available in your `$PATH`. Set an AcoustID application key with `-acoustid-api-key` for lookups and submissions. The optional `-acoustid-user-api-key` is sent with lookups (AcoustID will require a user key for lookups starting 2027-01-01) and is required for submissions, including `-chroma-submit` and `wrtag submit`. Request settings can be configured with `-acoustid-base-url`, `-acoustid-rate-limit`, and `-acoustid-timeout`.
 
 # Tagging
 

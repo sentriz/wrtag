@@ -29,10 +29,12 @@ const (
 // AcoustID fields empty. Results are scoped to a single ProcessDir call and
 // never cached across calls.
 type chromaMatch struct {
-	fingerprint  string
-	acoustidID   string
-	recordingIDs []string
-	releaseIDs   []string
+	fingerprint    string
+	duration       int
+	acoustidID     string
+	recordingIDs   []string
+	releaseIDs     []string
+	lookupComplete bool
 }
 
 // matchChromaTracks fingerprints each source track and looks up its AcoustID
@@ -65,12 +67,13 @@ func matchChromaTracks(ctx context.Context, cfg *Config, pathTags []PathTags) []
 				return nil
 			}
 
-			match := chromaMatch{fingerprint: fp.Fingerprint}
+			match := chromaMatch{fingerprint: fp.Fingerprint, duration: fp.Duration}
 			if lookup {
 				resp, err := cfg.AcoustIDClient.Lookup(ctx, fp.Fingerprint, fp.Duration, chromaLookupMeta)
 				if err != nil {
 					slog.WarnContext(ctx, "lookup acoustid", "path", pt.Path, "err", err)
 				} else {
+					match.lookupComplete = true
 					applyChromaLookupResult(&match, resp.Results)
 				}
 			}

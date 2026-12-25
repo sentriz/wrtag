@@ -84,6 +84,7 @@ type Config struct {
 	CoverArtArchiveClient musicbrainz.CAAClient
 	AcoustIDClient        acoustid.Client
 	Chroma                bool
+	ChromaSubmit          bool
 	PathFormat            pathformat.Format
 	DiffWeights           DiffWeights
 	MinScore              float64
@@ -145,7 +146,7 @@ func ProcessDir(
 
 	// A fixed release MBID already identifies the release, so skip expensive
 	// fingerprinting and AcoustID lookups in that case.
-	useChroma := cfg.Chroma && mbid == ""
+	useChroma := (cfg.Chroma || cfg.ChromaSubmit) && mbid == ""
 	var chromaMatches []chromaMatch
 	if useChroma {
 		chromaMatches = matchChromaTracks(ctx, cfg, pathTags)
@@ -291,6 +292,23 @@ func ProcessDir(
 
 	dc := NewDirContext()
 
+	// Capture existing destination AcoustID state before overwriting files so
+	// repeated copies from the same source do not resubmit known fingerprints.
+	var priorDestTags []map[string][]string
+	if useChroma && cfg.ChromaSubmit && op.CanModifyDest() {
+		priorDestTags = make([]map[string][]string, len(destPaths))
+		for i, destPath := range destPaths {
+			if !tags.CanRead(destPath) {
+				continue
+			}
+			if existing, err := tags.ReadTags(destPath); err == nil {
+				priorDestTags[i] = existing
+			}
+		}
+	}
+
+	var chromaSubmissions []acoustid.Submission
+
 	// move/copy and tag
 	for i := range pathTags {
 		pt, rt, destPath := pathTags[i], selectedTracks[i], destPaths[i]
@@ -320,6 +338,11 @@ func ProcessDir(
 
 		if err := tags.WriteTags(destPath, destTags, tags.Clear); err != nil {
 			return nil, fmt.Errorf("write tag file: %w", err)
+		}
+		if useChroma && cfg.ChromaSubmit {
+			if submission, ok := chromaSubmissionForImport(chromaMatches[i], destPath, destTags, pt.Tags, priorDestTags[i]); ok {
+				chromaSubmissions = append(chromaSubmissions, submission)
+			}
 		}
 	}
 
@@ -377,6 +400,10 @@ func ProcessDir(
 		if err := op.PostSource(ctx, dc, cfg.PathFormat.Root(), srcDir); err != nil {
 			return nil, fmt.Errorf("clean: %w", err)
 		}
+	}
+
+	if len(chromaSubmissions) > 0 {
+		submitChromaFingerprints(ctx, cfg, chromaSubmissions)
 	}
 
 	return &SearchResult{release, query, score, destDir, diff, originFile}, nil
