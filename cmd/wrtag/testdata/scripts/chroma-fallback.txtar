@@ -18,7 +18,7 @@ exec tag write fallback/*.flac media 'Digital Media'
 exec wrtag copy fallback
 stderr 'lookup acoustid'
 stderr 'matched.*100.00%'
-exec tag check 'albums/Kat Moda/1.flac' acoustid_fingerprint AQADtTestFingerprint , acoustid_id ,
+exec tag check 'albums/Kat Moda/1.flac' acoustid_fingerprint , acoustid_id ,
 
 # an fpcalc failure warns and falls back to tag-based matching
 env FPCALC_FAIL=true

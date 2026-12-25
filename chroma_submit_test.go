@@ -131,7 +131,10 @@ func TestSubmitPathsChunksAndMetadata(t *testing.T) {
 	var keys []string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, "/submit", r.URL.Path)
-		require.NoError(t, r.ParseForm())
+		if !assert.NoError(t, r.ParseForm()) {
+			http.Error(w, "parse form", http.StatusBadRequest)
+			return
+		}
 		mu.Lock()
 		forms = append(forms, r.Form)
 		keys = append(keys, r.Header.Get("Acoustid-App-Key")+"/"+r.Header.Get("Acoustid-User-Key"))
@@ -187,6 +190,108 @@ func TestSubmitPathsRequiresKeys(t *testing.T) {
 	require.ErrorIs(t, SubmitPaths(context.Background(), nil, nil), acoustid.ErrMissingAPIKey)
 	require.ErrorIs(t, SubmitPaths(context.Background(), &acoustid.Client{}, nil), acoustid.ErrMissingAPIKey)
 	require.ErrorIs(t, SubmitPaths(context.Background(), &acoustid.Client{APIKey: "app"}, nil), acoustid.ErrMissingUserKey)
+}
+
+func TestSubmitPathsSkipsKnownAcoustID(t *testing.T) {
+	var mu sync.Mutex
+	var calls int
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		mu.Lock()
+		calls++
+		mu.Unlock()
+		http.Error(w, "should not submit a known acoustid", http.StatusTeapot)
+	}))
+	t.Cleanup(server.Close)
+
+	dir := t.TempDir()
+	track := filepath.Join(dir, "known.flac")
+	copyEmptyFLACForSubmit(t, track)
+	require.NoError(t, tags.WriteTags(track, map[string][]string{
+		normtag.AcoustIDID:             {"known-acoustid"},
+		normtag.MusicBrainzRecordingID: {"rec-known"},
+	}, tags.Clear))
+
+	client := &acoustid.Client{
+		BaseURL:    server.URL,
+		APIKey:     "app-key",
+		UserAPIKey: "user-key",
+		HTTPClient: server.Client(),
+	}
+	require.NoError(t, SubmitPaths(context.Background(), client, []string{dir}))
+	mu.Lock()
+	defer mu.Unlock()
+	assert.Zero(t, calls)
+}
+
+func TestWalkAudioFilesSymlinkRoot(t *testing.T) {
+	realDir := t.TempDir()
+	track := filepath.Join(realDir, "track.flac")
+	copyEmptyFLACForSubmit(t, track)
+
+	linkDir := filepath.Join(t.TempDir(), "link")
+	require.NoError(t, os.Symlink(realDir, linkDir))
+
+	var paths []string
+	require.NoError(t, walkAudioFiles([]string{linkDir}, func(path string) error {
+		paths = append(paths, path)
+		return nil
+	}))
+	require.Len(t, paths, 1)
+	assert.Equal(t, "track.flac", filepath.Base(paths[0]))
+}
+
+func TestMatchChromaTracksRetriesFailedLookup(t *testing.T) {
+	setupFakeFpcalcForSubmit(t, map[string]chromaprint.Fingerprint{
+		"track1.flac": {Duration: 100, Fingerprint: "FP1"},
+	})
+
+	var mu sync.Mutex
+	var lookups int
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "/lookup", r.URL.Path)
+		mu.Lock()
+		lookups++
+		attempt := lookups
+		mu.Unlock()
+		if attempt == 1 {
+			http.Error(w, "temporary failure", http.StatusServiceUnavailable)
+			return
+		}
+		_, _ = w.Write([]byte(`{"status":"ok","results":[]}`))
+	}))
+	t.Cleanup(server.Close)
+
+	cfg := &Config{
+		Chroma: true,
+		AcoustIDClient: acoustid.Client{
+			BaseURL:    server.URL,
+			APIKey:     "app-key",
+			UserAPIKey: "user-key",
+			HTTPClient: server.Client(),
+			Limiter:    rate.NewLimiter(rate.Inf, 1),
+		},
+	}
+	pathTags := []PathTags{{Path: "/music/track1.flac", Tags: map[string][]string{}}}
+
+	first := matchChromaTracks(context.Background(), cfg, pathTags)
+	require.Len(t, first, 1)
+	assert.False(t, first[0].lookupComplete)
+	dest := map[string][]string{}
+	applyChromaTags(dest, first[0])
+	assert.Empty(t, normtag.Get(dest, normtag.AcoustIDFingerprint))
+	assert.False(t, shouldSubmitChromaMatch(first[0], dest))
+
+	second := matchChromaTracks(context.Background(), cfg, pathTags)
+	require.Len(t, second, 1)
+	assert.True(t, second[0].lookupComplete)
+	priorTags := dest // first import left no fingerprint tag
+	dest = map[string][]string{}
+	applyChromaTags(dest, second[0])
+	assert.Equal(t, "FP1", normtag.Get(dest, normtag.AcoustIDFingerprint))
+	// The retried import submits the previously untagged track. Once the
+	// fingerprint is written, a later import skips resubmission.
+	assert.True(t, shouldSubmitChromaMatch(second[0], priorTags))
+	assert.False(t, shouldSubmitChromaMatch(second[0], dest))
 }
 
 func setupFakeFpcalcForSubmit(t *testing.T, outputs map[string]chromaprint.Fingerprint) string {

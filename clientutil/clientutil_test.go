@@ -23,7 +23,10 @@ func TestWithRetryReplaysOptInRequestBody(t *testing.T) {
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, err := io.ReadAll(r.Body)
-		require.NoError(t, err)
+		if !assert.NoError(t, err) {
+			http.Error(w, "read body", http.StatusBadRequest)
+			return
+		}
 		mu.Lock()
 		bodies = append(bodies, string(body))
 		mu.Unlock()

@@ -48,6 +48,7 @@ func chromaSubmissionForImport(
 	if !shouldSubmitChromaMatch(match, priorTagSets...) {
 		return acoustid.Submission{}, false
 	}
+	// Missing properties are fine; bitrate is optional for submissions.
 	props, _ := tags.ReadProperties(destPath)
 	submission := submissionFromTags(destPath, destTags, match.fingerprint, match.duration, props)
 	if submission.MBID == "" && (submission.Track == "" || submission.Artist == "") {
@@ -153,6 +154,11 @@ func SubmitPaths(ctx context.Context, client *acoustid.Client, roots []string) e
 			errs = append(errs, fmt.Errorf("read tags %q: %w", path, err))
 			return nil
 		}
+		if normtag.Get(existing, normtag.AcoustIDID) != "" {
+			return nil
+		}
+		// Missing properties are fine; fingerprintForSubmit falls back to
+		// fpcalc when the stored fingerprint needs a duration.
 		props, _ := tags.ReadProperties(path)
 		fingerprint, duration, err := fingerprintForSubmit(ctx, path, existing, props)
 		if err != nil {
@@ -208,7 +214,13 @@ func walkAudioFiles(roots []string, fn func(path string) error) error {
 			continue
 		}
 
-		err = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		// WalkDir uses Lstat on the root; resolve a symlinked root directory
+		// before walking it.
+		walkRoot := root
+		if resolved, err := filepath.EvalSymlinks(root); err == nil {
+			walkRoot = resolved
+		}
+		err = filepath.WalkDir(walkRoot, func(path string, d fs.DirEntry, err error) error {
 			if err != nil {
 				return err
 			}

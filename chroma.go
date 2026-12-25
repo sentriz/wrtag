@@ -47,14 +47,13 @@ func matchChromaTracks(ctx context.Context, cfg *Config, pathTags []PathTags) []
 		return matches
 	}
 
+	if cfg.AcoustIDClient.APIKey == "" {
+		slog.WarnContext(ctx, "acoustid api key not configured, skipping chroma matching")
+		return matches
+	}
 	if err := chromaprint.Check(); err != nil {
 		slog.WarnContext(ctx, "fpcalc unavailable, skipping chroma matching", "err", err)
 		return matches
-	}
-
-	lookup := cfg.AcoustIDClient.APIKey != ""
-	if !lookup {
-		slog.WarnContext(ctx, "acoustid api key not configured, skipping chroma lookups")
 	}
 
 	var grp errgroup.Group
@@ -68,14 +67,12 @@ func matchChromaTracks(ctx context.Context, cfg *Config, pathTags []PathTags) []
 			}
 
 			match := chromaMatch{fingerprint: fp.Fingerprint, duration: fp.Duration}
-			if lookup {
-				resp, err := cfg.AcoustIDClient.Lookup(ctx, fp.Fingerprint, fp.Duration, chromaLookupMeta)
-				if err != nil {
-					slog.WarnContext(ctx, "lookup acoustid", "path", pt.Path, "err", err)
-				} else {
-					match.lookupComplete = true
-					applyChromaLookupResult(&match, resp.Results)
-				}
+			resp, err := cfg.AcoustIDClient.Lookup(ctx, fp.Fingerprint, fp.Duration, chromaLookupMeta)
+			if err != nil {
+				slog.WarnContext(ctx, "lookup acoustid", "path", pt.Path, "err", err)
+			} else {
+				match.lookupComplete = true
+				applyChromaLookupResult(&match, resp.Results)
 			}
 			matches[i] = match
 			return nil
@@ -256,8 +253,12 @@ func diffRelease(
 }
 
 // applyChromaTags writes a successful fingerprint and lookup result onto the
-// destination tags. Existing kept tags are left alone when the lookup failed.
+// destination tags. A failed lookup leaves destination tags untouched so a
+// later import retries the lookup (and can submit an unknown fingerprint).
 func applyChromaTags(dest map[string][]string, match chromaMatch) {
+	if !match.lookupComplete {
+		return
+	}
 	if match.fingerprint != "" {
 		normtag.Set(dest, normtag.AcoustIDFingerprint, match.fingerprint)
 	}

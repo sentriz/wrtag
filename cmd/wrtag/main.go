@@ -65,12 +65,13 @@ func main() {
 		return
 	}
 
-	if cfg.PathFormat.Root() == "" {
+	command, args := flag.Arg(0), flag.Args()[1:]
+	if command != "submit" && cfg.PathFormat.Root() == "" {
 		slog.Error("no path-format configured")
 		return
 	}
 
-	switch command, args := flag.Arg(0), flag.Args()[1:]; command {
+	switch command {
 	case "move", "copy", "reflink":
 		flag := flag.NewFlagSet(command, flag.ExitOnError)
 		var (
