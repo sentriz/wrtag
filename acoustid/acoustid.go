@@ -22,17 +22,23 @@ const (
 	DefaultTimeout = 30 * time.Second
 )
 
-var ErrMissingAPIKey = errors.New("acoustid application API key is not configured")
+var (
+	ErrMissingAPIKey     = errors.New("acoustid application API key is not configured")
+	ErrMissingUserKey    = errors.New("acoustid user API key is not configured")
+	ErrInvalidSubmission = errors.New("invalid acoustid submission")
+)
 
 // Client makes AcoustID API requests.
 type Client struct {
 	BaseURL string
 	APIKey  string
 	// UserAPIKey is sent as the Acoustid-User-Key header when set. AcoustID
-	// will require it for lookups starting 2027-01-01.
-	UserAPIKey string
-	HTTPClient *http.Client
-	Limiter    *rate.Limiter
+	// will require it for lookups starting 2027-01-01, and requires it for
+	// submissions.
+	UserAPIKey    string
+	ClientVersion string
+	HTTPClient    *http.Client
+	Limiter       *rate.Limiter
 }
 
 // LookupResponse is a response from the /lookup endpoint.
@@ -66,6 +72,36 @@ type Release struct {
 	ID string `json:"id"`
 }
 
+// Submission is a fingerprint and its optional MusicBrainz/text metadata.
+type Submission struct {
+	Fingerprint string
+	Duration    int
+	MBID        string
+	Track       string
+	Artist      string
+	Album       string
+	AlbumArtist string
+	Year        int
+	TrackNo     int
+	DiscNo      int
+	Bitrate     int
+	FileFormat  string
+}
+
+// SubmitResponse is a response from the /submit endpoint.
+type SubmitResponse struct {
+	Status      string             `json:"status"`
+	Error       *Error             `json:"error,omitempty"`
+	Submissions []SubmissionResult `json:"submissions"`
+}
+
+// SubmissionResult describes one queued submission in a /submit response.
+type SubmissionResult struct {
+	Index  int    `json:"index"`
+	ID     int64  `json:"id"`
+	Status string `json:"status"`
+}
+
 // Lookup looks up a fingerprint with the given duration and meta fields.
 func (c *Client) Lookup(ctx context.Context, fingerprint string, duration int, meta string) (*LookupResponse, error) {
 	if c.APIKey == "" {
@@ -88,8 +124,72 @@ func (c *Client) Lookup(ctx context.Context, fingerprint string, duration int, m
 	return &resp, nil
 }
 
+// Submit queues one or more fingerprints for AcoustID import.
+func (c *Client) Submit(ctx context.Context, submissions []Submission) (*SubmitResponse, error) {
+	if c.APIKey == "" {
+		return nil, ErrMissingAPIKey
+	}
+	if c.UserAPIKey == "" {
+		return nil, ErrMissingUserKey
+	}
+	if len(submissions) == 0 {
+		return &SubmitResponse{Status: "ok"}, nil
+	}
+
+	form := url.Values{}
+	form.Set("format", "json")
+	if c.ClientVersion != "" {
+		form.Set("clientversion", c.ClientVersion)
+	}
+	batch := len(submissions) > 1
+	for i, s := range submissions {
+		if s.Fingerprint == "" || s.Duration <= 0 {
+			return nil, fmt.Errorf("%w: index %d: fingerprint and duration are required", ErrInvalidSubmission, i)
+		}
+		suffix := ""
+		if batch {
+			suffix = "." + strconv.Itoa(i)
+		}
+		form.Set("duration"+suffix, strconv.Itoa(s.Duration))
+		form.Set("fingerprint"+suffix, s.Fingerprint)
+		setNonEmpty(form, "mbid"+suffix, s.MBID)
+		setNonEmpty(form, "track"+suffix, s.Track)
+		setNonEmpty(form, "artist"+suffix, s.Artist)
+		setNonEmpty(form, "album"+suffix, s.Album)
+		setNonEmpty(form, "albumartist"+suffix, s.AlbumArtist)
+		if s.Year > 0 {
+			form.Set("year"+suffix, strconv.Itoa(s.Year))
+		}
+		if s.TrackNo > 0 {
+			form.Set("trackno"+suffix, strconv.Itoa(s.TrackNo))
+		}
+		if s.DiscNo > 0 {
+			form.Set("discno"+suffix, strconv.Itoa(s.DiscNo))
+		}
+		if s.Bitrate > 0 {
+			form.Set("bitrate"+suffix, strconv.Itoa(s.Bitrate))
+		}
+		setNonEmpty(form, "fileformat"+suffix, s.FileFormat)
+	}
+
+	var resp SubmitResponse
+	if err := c.postForm(ctx, "submit", form, &resp); err != nil {
+		return nil, err
+	}
+	if resp.Status != "ok" {
+		return nil, apiError(resp.Error, resp.Status)
+	}
+	return &resp, nil
+}
+
+func setNonEmpty(form url.Values, key, value string) {
+	if value != "" {
+		form.Set(key, value)
+	}
+}
+
 func (c *Client) postForm(ctx context.Context, endpoint string, form url.Values, dest any) error {
-	// AcoustID lookups are idempotent and duplicate-tolerant, so allow the
+	// AcoustID lookups and submissions are duplicate-tolerant, so allow the
 	// shared retry transport to replay this POST body on 429/503 responses.
 	ctx = clientutil.WithRetryBodyReplay(ctx)
 
