@@ -450,18 +450,19 @@ func artistEnName(artist Artist) string {
 // enName returns the English locale alias for a name that isn't already in a Latin script,
 // eg "二度寝" -> "Nidone". Names already in a Latin script are returned as-is, since their
 // English aliases are often unwanted expansions eg. "James Brown" -> "James Joseph Brown".
+// Legal name aliases are skipped, so an artist isn't renamed to their birth name.
 // MusicBrainz doesn't tell us the locale of the name, so we guess by looking at the alphabet used.
 func enName(name string, aliases []Alias) string {
 	if isLatin(name) {
 		return name
 	}
 	for _, a := range aliases {
-		if isEnLocale(a.Locale) && a.Primary && !a.Ended {
+		if isEnLocale(a.Locale) && a.Primary && !a.Ended && a.Type != aliasTypeLegalName {
 			return a.Name
 		}
 	}
 	for _, a := range aliases {
-		if isEnLocale(a.Locale) && !a.Ended {
+		if isEnLocale(a.Locale) && !a.Ended && a.Type != aliasTypeLegalName {
 			return a.Name
 		}
 	}
@@ -469,6 +470,8 @@ func enName(name string, aliases []Alias) string {
 }
 
 const enLocale = "en"
+
+const aliasTypeLegalName = "Legal name"
 
 func isEnLocale(locale string) bool {
 	return locale == enLocale || strings.HasPrefix(locale, enLocale+"_")
