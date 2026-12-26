@@ -66,6 +66,23 @@ func TestArtists(t *testing.T) {
 	assert.Equal(t, "Kikuchi, Momoko & Madonna", ArtistsSortString(credits))
 }
 
+func TestArtistsEnNamesLegalName(t *testing.T) {
+	t.Parallel()
+
+	legal := Alias{Name: "Hanako Yamada", Locale: "en", Type: "Legal name"}
+	legalPrimary := Alias{Name: "Hanako Yamada", Locale: "en", Type: "Legal name", Primary: true}
+	stage := Alias{Name: "Hoshizora Hana", Locale: "en", Type: "Artist name"}
+
+	enNames := func(name string, aliases ...Alias) []string {
+		return ArtistsEnNames([]ArtistCredit{{Artist: Artist{Name: name, Aliases: aliases}}})
+	}
+
+	assert.Equal(t, []string{"Hanako Yamada"}, enNames("星空はな", legal))
+	assert.Equal(t, []string{"Hanako Yamada"}, enNames("星空はな", legalPrimary))
+	assert.Equal(t, []string{"Hoshizora Hana"}, enNames("星空はな", legalPrimary, stage))
+	assert.Equal(t, []string{"Hoshizora Hana"}, enNames("Hoshizora Hana", legalPrimary))
+}
+
 func TestReleaseEnTitle(t *testing.T) {
 	t.Parallel()
 	release := Release{Title: "二度寝", Aliases: []Alias{{Name: "Nidone", Locale: "en"}}}
