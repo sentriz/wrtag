@@ -389,6 +389,8 @@ For packagers, CGO is _not_ required, so you can build with `CGO_ENABLED=0` to p
 
 Docker images for many architectures are available on [Docker Hub](https://hub.docker.com/r/sentriz/wrtag) and [GitHub](https://github.com/sentriz/wrtag/pkgs/container/wrtag). The Docker image by default starts `wrtagweb`, but has the `wrtag` tools included too.
 
+The image is distroless: it has no shell or package manager, and runs as root by default so `PUID`/`PGID` can drop privileges to the given user.
+
 If you're using Docker Compose and `wrtagweb`, you can use this `compose.yml` to get started:
 
 ```yaml
