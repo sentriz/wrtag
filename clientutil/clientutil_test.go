@@ -3,6 +3,7 @@ package clientutil
 import (
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -15,14 +16,10 @@ func TestWithRetryDroppedConnection(t *testing.T) {
 
 	// the first connection is dropped without an answer, as a server under
 	// load or a network that is gone for a moment does
-	var calls int
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		calls++
-		if calls == 1 {
-			conn, _, err := w.(http.Hijacker).Hijack()
-			require.NoError(t, err)
-			conn.Close()
-			return
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if calls.Add(1) == 1 {
+			panic(http.ErrAbortHandler)
 		}
 		w.WriteHeader(http.StatusOK)
 	}))
@@ -36,7 +33,7 @@ func TestWithRetryDroppedConnection(t *testing.T) {
 	require.NoError(t, err)
 	resp.Body.Close()
 	assert.Equal(t, http.StatusOK, resp.StatusCode)
-	assert.Equal(t, 2, calls)
+	assert.Equal(t, int32(2), calls.Load())
 }
 
 func TestWithRetryNoHost(t *testing.T) {
@@ -52,7 +49,10 @@ func TestWithRetryNoHost(t *testing.T) {
 	require.NoError(t, err)
 
 	start := time.Now()
-	_, err = client.Do(req)
+	resp, err := client.Do(req)
+	if err == nil {
+		resp.Body.Close()
+	}
 	require.Error(t, err)
 	assert.Less(t, time.Since(start), time.Second)
 }
