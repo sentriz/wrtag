@@ -47,6 +47,7 @@ func TestMain(m *testing.M) {
 		"file-mode": mainFileMode,
 		"mod-time":  mainModTime,
 		"rand":      mainRand,
+		"fpcalc":    mainFpcalc,
 	})
 }
 
@@ -231,6 +232,18 @@ func mainRand() {
 
 	size, _ := strconv.Atoi(sizeStr)
 	_, _ = io.Copy(f, io.LimitReader(rand.Reader, int64(size)))
+}
+
+func mainFpcalc() {
+	flag.Parse()
+
+	if os.Getenv("FPCALC_FAIL") != "" {
+		fmt.Fprintln(os.Stderr, "fpcalc failed")
+		os.Exit(1)
+	}
+
+	fmt.Println("DURATION=317.9")
+	fmt.Println("FINGERPRINT=AQADtTestFingerprint")
 }
 
 func parsePattern(pat string) []string {

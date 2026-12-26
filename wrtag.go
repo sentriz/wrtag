@@ -28,6 +28,7 @@ import (
 	"github.com/argusdusty/treelock"
 	dmp "github.com/sergi/go-diff/diffmatchpatch"
 	"go.senan.xyz/natcmp"
+	"go.senan.xyz/wrtag/acoustid"
 	"go.senan.xyz/wrtag/addon"
 	"go.senan.xyz/wrtag/coverparse"
 	"go.senan.xyz/wrtag/fileutil"
@@ -81,6 +82,9 @@ const (
 type Config struct {
 	MusicBrainzClient     musicbrainz.MBClient
 	CoverArtArchiveClient musicbrainz.CAAClient
+	AcoustIDClient        acoustid.Client
+	Chroma                bool
+	ChromaSubmit          bool
 	PathFormat            pathformat.Format
 	DiffWeights           DiffWeights
 	MinScore              float64
@@ -140,6 +144,14 @@ func ProcessDir(
 		mbid = useMBID
 	}
 
+	// A fixed release MBID already identifies the release, so skip expensive
+	// fingerprinting and AcoustID lookups in that case.
+	useChroma := (cfg.Chroma || cfg.ChromaSubmit) && mbid == ""
+	var chromaMatches []chromaMatch
+	if useChroma {
+		chromaMatches = matchChromaTracks(ctx, cfg, pathTags)
+	}
+
 	query := musicbrainz.ReleaseQuery{
 		MBReleaseID:      mbid,
 		MBArtistID:       normtag.Get(searchTags, normtag.MusicBrainzArtistID),
@@ -160,24 +172,31 @@ func ProcessDir(
 		}
 	}
 
-	release, err := cfg.MusicBrainzClient.SearchRelease(ctx, query)
-	if err != nil {
-		return nil, fmt.Errorf("search musicbrainz: %w", err)
+	var candidates []releaseCandidate
+	searchRelease, searchErr := cfg.MusicBrainzClient.SearchRelease(ctx, query)
+	if searchErr == nil && searchRelease != nil {
+		candidates = append(candidates, releaseCandidate{release: searchRelease})
+	} else if searchErr != nil && !errors.Is(searchErr, musicbrainz.ErrNoResults) {
+		return nil, fmt.Errorf("search musicbrainz: %w", searchErr)
+	}
+	if useChroma {
+		candidates = append(candidates, chromaCandidates(ctx, cfg, chromaMatches)...)
+	}
+	candidates = mergeCandidates(candidates)
+	if len(candidates) == 0 {
+		if searchErr != nil {
+			return nil, fmt.Errorf("search musicbrainz: %w", searchErr)
+		}
+		return nil, fmt.Errorf("search musicbrainz: %w", musicbrainz.ErrNoResults)
 	}
 
-	releaseTracks := releaseTracks(release.Media)
-
-	var score float64
-	var diff []Diff
-	{
-		tagsOnly := mapFunc(pathTags, func(_ int, pt PathTags) map[string][]string { return pt.Tags })
-		tracksOnly := mapFunc(releaseTracks, func(_ int, tm releaseTrack) musicbrainz.Track { return tm.track })
-
-		score, diff = DiffRelease(cfg.DiffWeights, release, tracksOnly, tagsOnly)
+	release, selectedTracks, score, diff := selectReleaseCandidate(cfg.DiffWeights, candidates, pathTags)
+	if release == nil {
+		return nil, fmt.Errorf("search musicbrainz: %w", musicbrainz.ErrNoResults)
 	}
 
-	if len(pathTags) != len(releaseTracks) {
-		return &SearchResult{release, query, 0, "", diff, originFile}, fmt.Errorf("%w: %d remote / %d local", ErrTrackCountMismatch, len(releaseTracks), len(pathTags))
+	if len(pathTags) != len(selectedTracks) {
+		return &SearchResult{release, query, 0, "", diff, originFile}, fmt.Errorf("%w: %d remote / %d local", ErrTrackCountMismatch, len(selectedTracks), len(pathTags))
 	}
 
 	var shouldImport bool
@@ -210,7 +229,7 @@ func ProcessDir(
 	// calculate new paths, rebasing to the resolved destDir if symlinks were involved
 	destPaths := make([]string, 0, len(pathTags))
 	for i, pt := range pathTags {
-		trackMedia := releaseTracks[i]
+		trackMedia := selectedTracks[i]
 		destPath, err := cfg.PathFormat.Execute(*release, trackMedia.media, trackMedia.track, strings.ToLower(filepath.Ext(pt.Path)))
 		if err != nil {
 			return nil, fmt.Errorf("create path: %w", err)
@@ -258,9 +277,26 @@ func ProcessDir(
 
 	dc := NewDirContext()
 
+	// Capture existing destination AcoustID state before overwriting files so
+	// repeated copies from the same source do not resubmit known fingerprints.
+	var priorDestTags []map[string][]string
+	if useChroma && cfg.ChromaSubmit && op.CanModifyDest() {
+		priorDestTags = make([]map[string][]string, len(destPaths))
+		for i, destPath := range destPaths {
+			if !tags.CanRead(destPath) {
+				continue
+			}
+			if existing, err := tags.ReadTags(destPath); err == nil {
+				priorDestTags[i] = existing
+			}
+		}
+	}
+
+	var chromaSubmissions []acoustid.Submission
+
 	// move/copy and tag
 	for i := range pathTags {
-		pt, rt, destPath := pathTags[i], releaseTracks[i], destPaths[i]
+		pt, rt, destPath := pathTags[i], selectedTracks[i], destPaths[i]
 
 		if err := op.ProcessPath(ctx, dc, pt.Path, destPath, cfg.FileMode); err != nil {
 			return nil, fmt.Errorf("process path %q: %w", filepath.Base(pt.Path), err)
@@ -269,6 +305,9 @@ func ProcessDir(
 		var destTags = map[string][]string{}
 		WriteRelease(destTags, release, labelInfo, genres, &rt.media, &rt.track)
 		ApplyTagConfig(destTags, pt.Tags, cfg.TagConfig)
+		if useChroma {
+			applyChromaTags(destTags, chromaMatches[i])
+		}
 
 		if lvl, slog := slog.LevelDebug, slog.Default(); slog.Enabled(ctx, lvl) {
 			logTagChanges(ctx, pt.Path, lvl, pt.Tags, destTags)
@@ -284,6 +323,11 @@ func ProcessDir(
 
 		if err := tags.WriteTags(destPath, destTags, tags.Clear); err != nil {
 			return nil, fmt.Errorf("write tag file: %w", err)
+		}
+		if useChroma && cfg.ChromaSubmit {
+			if submission, ok := chromaSubmissionForImport(chromaMatches[i], destPath, destTags, pt.Tags, priorDestTags[i]); ok {
+				chromaSubmissions = append(chromaSubmissions, submission)
+			}
 		}
 	}
 
@@ -341,6 +385,10 @@ func ProcessDir(
 		if err := op.PostSource(ctx, dc, cfg.PathFormat.Root(), srcDir); err != nil {
 			return nil, fmt.Errorf("clean: %w", err)
 		}
+	}
+
+	if len(chromaSubmissions) > 0 {
+		submitChromaFingerprints(ctx, cfg, chromaSubmissions)
 	}
 
 	return &SearchResult{release, query, score, destDir, diff, originFile}, nil

@@ -1,0 +1,38 @@
+env WRTAG_PATH_FORMAT='albums/{{ .Release.Title | safepath }}/{{ .Track.Position }}{{ .Ext }}'
+env WRTAG_ACOUSTID_BASE_URL='file:///testdata/responses/acoustid/v2'
+env WRTAG_ACOUSTID_RATE_LIMIT=0
+
+exec tag write kat_moda/01.flac title 'Alarms'
+exec tag write kat_moda/02.flac title 'The Bells'
+exec tag write kat_moda/03.flac title 'The Bells (Festival mix)'
+exec tag write kat_moda/*.flac artist 'Jeff Mills'
+exec tag write kat_moda/*.flac albumartist 'Jeff Mills'
+exec tag write kat_moda/*.flac album 'Wrong Album'
+
+# without chroma the tag match score is too low
+! exec wrtag copy kat_moda
+stderr 'score too low'
+
+# with chroma the recording id match lifts the score over the threshold
+env WRTAG_CHROMA=true
+env WRTAG_ACOUSTID_API_KEY=app-key
+env WRTAG_ACOUSTID_USER_API_KEY=user-key
+exec wrtag copy kat_moda
+
+exec find albums
+cmp stdout exp-layout
+
+exec tag check 'albums/Kat Moda/1.flac' acoustid_fingerprint AQADtTestFingerprint , acoustid_id acoustid-test
+exec tag check 'albums/Kat Moda/2.flac' acoustid_fingerprint AQADtTestFingerprint , acoustid_id acoustid-test
+exec tag check 'albums/Kat Moda/3.flac' acoustid_fingerprint AQADtTestFingerprint , acoustid_id acoustid-test
+
+# source files are never written to
+exec tag check 'kat_moda/*.flac' acoustid_fingerprint , acoustid_id , album 'Wrong Album'
+
+-- exp-layout --
+albums
+albums/Kat Moda
+albums/Kat Moda/1.flac
+albums/Kat Moda/2.flac
+albums/Kat Moda/3.flac
+albums/Kat Moda/cover.jpg

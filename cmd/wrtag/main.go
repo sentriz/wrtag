@@ -35,6 +35,7 @@ func init() {
 	flag.Usage = func() {
 		fmt.Fprintf(flag.Output(), "Usage:\n")
 		fmt.Fprintf(flag.Output(), "  $ %s [<options>] move|copy|reflink [<operation options>] <path>\n", flag.Name())
+		fmt.Fprintf(flag.Output(), "  $ %s [<options>] submit [<path>...]\n", flag.Name())
 		fmt.Fprintf(flag.Output(), "  $ %s [<options>] sync [<sync options>] <path>...\n", flag.Name())
 		fmt.Fprintf(flag.Output(), "\n")
 		fmt.Fprintf(flag.Output(), "Options:\n")
@@ -44,6 +45,7 @@ func init() {
 		fmt.Fprintf(flag.Output(), "  $ %s move -h\n", flag.Name())
 		fmt.Fprintf(flag.Output(), "  $ %s copy -h\n", flag.Name())
 		fmt.Fprintf(flag.Output(), "  $ %s reflink -h\n", flag.Name())
+		fmt.Fprintf(flag.Output(), "  $ %s submit -h\n", flag.Name())
 		fmt.Fprintf(flag.Output(), "  $ %s sync -h\n", flag.Name())
 	}
 }
@@ -63,12 +65,13 @@ func main() {
 		return
 	}
 
-	if cfg.PathFormat.Root() == "" {
+	command, args := flag.Arg(0), flag.Args()[1:]
+	if command != "submit" && cfg.PathFormat.Root() == "" {
 		slog.Error("no path-format configured")
 		return
 	}
 
-	switch command, args := flag.Arg(0), flag.Args()[1:]; command {
+	switch command {
 	case "move", "copy", "reflink":
 		flag := flag.NewFlagSet(command, flag.ExitOnError)
 		var (
@@ -107,6 +110,23 @@ func main() {
 		}
 
 		if err := runOperation(ctx, cfg, researchLinkQuerier, op, dir, importCondition, *useMBID); err != nil {
+			slog.Error("running", "command", command, "err", err)
+			return
+		}
+
+	case "submit":
+		flag := flag.NewFlagSet(command, flag.ExitOnError)
+		flag.Parse(args)
+
+		paths, err := commandPaths(cfg, flag.Args())
+		if err != nil {
+			slog.Error("determine paths", "command", command, "err", err)
+			return
+		}
+		ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer cancel()
+
+		if err := wrtag.SubmitPaths(ctx, &cfg.AcoustIDClient, paths); err != nil {
 			slog.Error("running", "command", command, "err", err)
 			return
 		}
@@ -166,6 +186,25 @@ func main() {
 		slog.Error("unknown command", "command", command)
 		return
 	}
+}
+
+func commandPaths(cfg *wrtag.Config, args []string) ([]string, error) {
+	if len(args) == 0 {
+		root := cfg.PathFormat.Root()
+		if root == "" {
+			return nil, errors.New("no path-format configured")
+		}
+		return []string{root}, nil
+	}
+	paths := make([]string, 0, len(args))
+	for _, arg := range args {
+		path, err := filepath.Abs(arg)
+		if err != nil {
+			return nil, fmt.Errorf("make path abs %q: %w", arg, err)
+		}
+		paths = append(paths, path)
+	}
+	return paths, nil
 }
 
 func runOperation(

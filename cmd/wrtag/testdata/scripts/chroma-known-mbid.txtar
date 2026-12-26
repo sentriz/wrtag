@@ -1,0 +1,27 @@
+env WRTAG_PATH_FORMAT='albums/{{ .Release.Title | safepath }}/{{ .Track.Position }}{{ .Ext }}'
+env WRTAG_ACOUSTID_BASE_URL='file:///testdata/responses/acoustid/v2'
+env WRTAG_ACOUSTID_RATE_LIMIT=0
+env WRTAG_CHROMA=true
+env WRTAG_ACOUSTID_API_KEY=app-key
+env WRTAG_ACOUSTID_USER_API_KEY=user-key
+env FPCALC_FAIL=true
+
+# a release MBID tag fixes the release, so fpcalc and AcoustID are never called
+exec tag write known/01.flac title 'Alarms' , artist 'Jeff Mills' , album 'Kat Moda' , albumartist 'Jeff Mills' , tracknumber 1 , musicbrainz_albumid 'e47d04a4-7460-427d-a731-cc82386d85f1'
+exec tag write known/02.flac title 'The Bells' , artist 'Jeff Mills' , album 'Kat Moda' , albumartist 'Jeff Mills' , tracknumber 2 , musicbrainz_albumid 'e47d04a4-7460-427d-a731-cc82386d85f1'
+exec tag write known/03.flac title 'The Bells (Festival mix)' , artist 'Jeff Mills' , album 'Kat Moda' , albumartist 'Jeff Mills' , tracknumber 3 , musicbrainz_albumid 'e47d04a4-7460-427d-a731-cc82386d85f1'
+exec wrtag copy known
+! stderr 'fingerprint track'
+! stderr 'fpcalc unavailable'
+! stderr 'lookup acoustid'
+exec tag check 'albums/Kat Moda/1.flac' title 'Alarms' , acoustid_fingerprint , acoustid_id ,
+
+# an explicit -mbid also skips fingerprinting and lookup
+exec tag write forced/01.flac title 'Alarms' , artist 'Jeff Mills' , album 'Kat Moda' , albumartist 'Jeff Mills' , tracknumber 1
+exec tag write forced/02.flac title 'The Bells' , artist 'Jeff Mills' , album 'Kat Moda' , albumartist 'Jeff Mills' , tracknumber 2
+exec tag write forced/03.flac title 'The Bells (Festival mix)' , artist 'Jeff Mills' , album 'Kat Moda' , albumartist 'Jeff Mills' , tracknumber 3
+exec wrtag copy -mbid 'e47d04a4-7460-427d-a731-cc82386d85f1' forced
+! stderr 'fingerprint track'
+! stderr 'fpcalc unavailable'
+! stderr 'lookup acoustid'
+exec tag check 'albums/Kat Moda/1.flac' acoustid_fingerprint , acoustid_id ,

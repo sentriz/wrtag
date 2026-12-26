@@ -1,0 +1,10 @@
+env WRTAG_ACOUSTID_BASE_URL='file:///testdata/responses/acoustid-no-match/v2'
+env WRTAG_ACOUSTID_RATE_LIMIT=0
+env WRTAG_ACOUSTID_API_KEY=app-key
+env WRTAG_ACOUSTID_USER_API_KEY=user-key
+
+# explicit submit paths work without configuring path-format
+exec tag write lib/a.flac title 'A'
+exec tag write lib/a.flac musicbrainz_trackid rec-a
+exec wrtag submit lib
+stderr 'submitted acoustid fingerprints'

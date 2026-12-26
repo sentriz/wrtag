@@ -18,6 +18,7 @@ import (
 
 	"go.senan.xyz/flagconf"
 	"go.senan.xyz/wrtag"
+	"go.senan.xyz/wrtag/acoustid"
 	"go.senan.xyz/wrtag/addon"
 	"go.senan.xyz/wrtag/clientutil"
 	"go.senan.xyz/wrtag/musicbrainz"
@@ -99,6 +100,25 @@ func Config() *wrtag.Config {
 	flag.Var(&rateLimitParser{cfg.CoverArtArchiveClient.Limiter}, "caa-rate-limit", "CoverArtArchive rate limit duration")
 
 	cfg.CoverArtArchiveClient.HTTPClient = &http.Client{Timeout: 30 * time.Second}
+
+	cfg.Chroma = false
+	flag.BoolVar(&cfg.Chroma, "chroma", false, "Use AcoustID fingerprint lookups to add MusicBrainz candidates and write ACOUSTID_FINGERPRINT and ACOUSTID_ID tags")
+
+	cfg.ChromaSubmit = false
+	flag.BoolVar(&cfg.ChromaSubmit, "chroma-submit", false, "Submit fingerprints without an AcoustID match after chroma matching (implies chroma)")
+
+	cfg.AcoustIDClient.BaseURL = acoustid.DefaultBaseURL
+	flag.StringVar(&cfg.AcoustIDClient.BaseURL, "acoustid-base-url", acoustid.DefaultBaseURL, "AcoustID base URL")
+
+	cfg.AcoustIDClient.Limiter = rate.NewLimiter(rate.Every(time.Second/3), 1)
+	flag.Var(&rateLimitParser{cfg.AcoustIDClient.Limiter}, "acoustid-rate-limit", "AcoustID rate limit duration")
+
+	cfg.AcoustIDClient.HTTPClient = &http.Client{Timeout: acoustid.DefaultTimeout}
+	flag.DurationVar(&cfg.AcoustIDClient.HTTPClient.Timeout, "acoustid-timeout", acoustid.DefaultTimeout, "AcoustID request timeout")
+	cfg.AcoustIDClient.ClientVersion = wrtag.Version
+
+	flag.StringVar(&cfg.AcoustIDClient.APIKey, "acoustid-api-key", "", "AcoustID application API key for chroma lookups and submissions")
+	flag.StringVar(&cfg.AcoustIDClient.UserAPIKey, "acoustid-user-api-key", "", "AcoustID user API key for chroma submissions and lookups (required for lookups from 2027-01-01)")
 
 	cfg.CoverSources = []musicbrainz.CoverSource{musicbrainz.CoverSourceRelease, musicbrainz.CoverSourceReleaseGroup}
 	flag.Var(&coverSourceParser{sources: &cfg.CoverSources}, "cover-source", "Fetch cover art from the given source, \"release\" or \"release-group\", in order (stackable)")
