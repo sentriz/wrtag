@@ -564,7 +564,7 @@ func WriteRelease(
 	normtag.Set(t, normtag.AlbumArtistsCredit, trimZero(musicbrainz.ArtistsCreditNames(release.Artists)...)...)
 	normtag.Set(t, normtag.Date, trimZero(release.Date.String())...)
 	normtag.Set(t, normtag.OriginalDate, trimZero(release.ReleaseGroup.FirstReleaseDate.String())...)
-	normtag.Set(t, normtag.MediaFormat, trimZero(release.Media[0].Format)...)
+	normtag.Set(t, normtag.MediaFormat, trimZero(musicbrainz.AnyMedia(release).Format)...)
 	normtag.Set(t, normtag.Label, trimZero(labelInfo.Label.Name)...)
 	normtag.Set(t, normtag.CatalogueNum, trimZero(labelInfo.CatalogNumber)...)
 	normtag.Set(t, normtag.Barcode, trimZero(release.Barcode)...)
@@ -694,7 +694,7 @@ func DiffRelease(weights DiffWeights, release *musicbrainz.Release, tracks []mus
 			diff(weight("label"), "label", normtag.Get(tf, normtag.Label), labelInfo.Label.Name),
 			diff(weight("catalogue num"), "catalogue num", normtag.Get(tf, normtag.CatalogueNum), labelInfo.CatalogNumber),
 			diff(weight("barcode"), "barcode", normtag.Get(tf, normtag.Barcode), release.Barcode),
-			diff(weight("media format"), "media format", normtag.Get(tf, normtag.MediaFormat), release.Media[0].Format),
+			diff(weight("media format"), "media format", normtag.Get(tf, normtag.MediaFormat), musicbrainz.AnyMedia(release).Format),
 		)
 	}
 
