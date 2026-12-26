@@ -3,10 +3,13 @@
 package clientutil
 
 import (
+	"errors"
+	"io"
 	"log/slog"
 	"net/http"
 	"slices"
 	"strconv"
+	"syscall"
 	"time"
 )
 
@@ -43,18 +46,23 @@ func WithRetry(maxAttempts int) Middleware {
 		return RoundTripFunc(func(r *http.Request) (*http.Response, error) {
 			for attempt := 1; ; attempt++ {
 				resp, err := next.RoundTrip(r)
-				if err != nil {
+				// a connection the server dropped is often fine a moment later, like a
+				// busy server; a wrong host or certificate is not
+				dropped := err != nil && r.Context().Err() == nil && isDropped(err)
+				if err != nil && (!dropped || attempt >= maxAttempts || r.Body != nil) {
 					return nil, err
 				}
-				if (resp.StatusCode != http.StatusTooManyRequests && resp.StatusCode != http.StatusServiceUnavailable) || attempt >= maxAttempts || r.Body != nil {
+				if err == nil && ((resp.StatusCode != http.StatusTooManyRequests && resp.StatusCode != http.StatusServiceUnavailable) || attempt >= maxAttempts || r.Body != nil) {
 					return resp, nil
 				}
 
 				wait := time.Duration(attempt) * time.Second
-				if secs, err := strconv.Atoi(resp.Header.Get("Retry-After")); err == nil && secs > 0 {
-					wait = time.Duration(secs) * time.Second
+				if resp != nil {
+					if secs, err := strconv.Atoi(resp.Header.Get("Retry-After")); err == nil && secs > 0 {
+						wait = time.Duration(secs) * time.Second
+					}
+					resp.Body.Close()
 				}
-				resp.Body.Close()
 
 				select {
 				case <-r.Context().Done():
@@ -102,4 +110,8 @@ func Wrap(c *http.Client, mw Middleware) *http.Client {
 	}
 	c.Transport = mw(c.Transport)
 	return c
+}
+
+func isDropped(err error) bool {
+	return errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, syscall.ECONNRESET)
 }
