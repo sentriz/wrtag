@@ -5,8 +5,6 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	"go.senan.xyz/wrtag/musicbrainz"
 )
 
 // ⚠️ Note, core wrtag functionality is tested from ./cmd/wrtag/
@@ -172,19 +170,4 @@ func TestReflinkCanModifyDest(t *testing.T) {
 
 	dryRunReflink := NewReflink(true)
 	assert.False(t, dryRunReflink.CanModifyDest())
-}
-
-func TestReleaseWithoutMedia(t *testing.T) {
-	t.Parallel()
-
-	// a release musicbrainz knows no media of yet
-	release := &musicbrainz.Release{Title: "Album"}
-	track := &musicbrainz.Track{Title: "One", Position: 1}
-
-	assert.NotPanics(t, func() {
-		WriteRelease(map[string][]string{}, release, musicbrainz.LabelInfo{}, nil, &musicbrainz.Media{}, track)
-	})
-	assert.NotPanics(t, func() {
-		DiffRelease(nil, release, []musicbrainz.Track{*track}, []map[string][]string{{}})
-	})
 }

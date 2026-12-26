@@ -661,6 +661,7 @@ func apiKeyMiddleware(next http.Handler, apiKey string) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
+		w.Header().Set("WWW-Authenticate", `Basic realm="restricted", charset="UTF-8"`)
 		http.Error(w, "unauthorised", http.StatusUnauthorized)
 	})
 }

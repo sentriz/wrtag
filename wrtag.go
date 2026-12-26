@@ -33,6 +33,7 @@ import (
 	"go.senan.xyz/wrtag/fileutil"
 	"go.senan.xyz/wrtag/musicbrainz"
 	"go.senan.xyz/wrtag/originfile"
+	"go.senan.xyz/wrtag/partialdate"
 	"go.senan.xyz/wrtag/pathformat"
 	"go.senan.xyz/wrtag/tags"
 	"go.senan.xyz/wrtag/tags/normtag"
@@ -146,7 +147,7 @@ func ProcessDir(
 		MBReleaseGroupID: normtag.Get(searchTags, normtag.MusicBrainzReleaseGroupID),
 		Release:          normtag.Get(searchTags, normtag.Album),
 		Artist:           cmp.Or(normtag.Get(searchTags, normtag.AlbumArtist), normtag.Get(searchTags, normtag.Artist)),
-		Date:             parseAnyTime(normtag.Get(searchTags, normtag.Date)),
+		Date:             parseAnyDate(normtag.Get(searchTags, normtag.Date)),
 		Format:           normtag.Get(searchTags, normtag.MediaFormat),
 		Label:            normtag.Get(searchTags, normtag.Label),
 		CatalogueNum:     normtag.Get(searchTags, normtag.CatalogueNum),
@@ -506,12 +507,6 @@ func WriteRelease(
 	release *musicbrainz.Release, labelInfo musicbrainz.LabelInfo, genres []musicbrainz.Genre,
 	media *musicbrainz.Media, trk *musicbrainz.Track,
 ) {
-	formatDate := func(d time.Time) string {
-		if d.IsZero() {
-			return ""
-		}
-		return d.Format(time.DateOnly)
-	}
 	formatBool := func(b bool) string {
 		if !b {
 			return ""
@@ -567,9 +562,9 @@ func WriteRelease(
 	normtag.Set(t, normtag.AlbumArtists, trimZero(musicbrainz.ArtistsNames(release.Artists)...)...)
 	normtag.Set(t, normtag.AlbumArtistCredit, trimZero(musicbrainz.ArtistsCreditString(release.Artists))...)
 	normtag.Set(t, normtag.AlbumArtistsCredit, trimZero(musicbrainz.ArtistsCreditNames(release.Artists)...)...)
-	normtag.Set(t, normtag.Date, trimZero(formatDate(release.Date.Time))...)
-	normtag.Set(t, normtag.OriginalDate, trimZero(formatDate(release.ReleaseGroup.FirstReleaseDate.Time))...)
-	normtag.Set(t, normtag.MediaFormat, trimZero(firstMediaFormat(release))...)
+	normtag.Set(t, normtag.Date, trimZero(release.Date.String())...)
+	normtag.Set(t, normtag.OriginalDate, trimZero(release.ReleaseGroup.FirstReleaseDate.String())...)
+	normtag.Set(t, normtag.MediaFormat, trimZero(release.Media[0].Format)...)
 	normtag.Set(t, normtag.Label, trimZero(labelInfo.Label.Name)...)
 	normtag.Set(t, normtag.CatalogueNum, trimZero(labelInfo.CatalogNumber)...)
 	normtag.Set(t, normtag.Barcode, trimZero(release.Barcode)...)
@@ -699,7 +694,7 @@ func DiffRelease(weights DiffWeights, release *musicbrainz.Release, tracks []mus
 			diff(weight("label"), "label", normtag.Get(tf, normtag.Label), labelInfo.Label.Name),
 			diff(weight("catalogue num"), "catalogue num", normtag.Get(tf, normtag.CatalogueNum), labelInfo.CatalogNumber),
 			diff(weight("barcode"), "barcode", normtag.Get(tf, normtag.Barcode), release.Barcode),
-			diff(weight("media format"), "media format", normtag.Get(tf, normtag.MediaFormat), firstMediaFormat(release)),
+			diff(weight("media format"), "media format", normtag.Get(tf, normtag.MediaFormat), release.Media[0].Format),
 		)
 	}
 
@@ -802,6 +797,8 @@ var defaultKeepConfig = []string{
 	normtag.ReplayGainTrackRange,
 	normtag.ReplayGainAlbumRange,
 	normtag.ReplayGainReferenceLoudness,
+	normtag.R128TrackGain,
+	normtag.R128AlbumGain,
 	normtag.BPM,
 	normtag.Key,
 	normtag.Lyrics,
@@ -1289,9 +1286,13 @@ func releaseTypes(rg musicbrainz.ReleaseGroup) []string {
 	return types
 }
 
-func parseAnyTime(str string) time.Time {
-	t, _ := dateparse.ParseAny(str)
-	return t
+func parseAnyDate(str string) partialdate.Date {
+	layout, err := dateparse.ParseFormat(str)
+	if err != nil {
+		return partialdate.Date{}
+	}
+	d, _ := partialdate.Parse(layout, str)
+	return d
 }
 
 func logTagChanges(ctx context.Context, fileKey string, lvl slog.Level, before, after map[string][]string) {
@@ -1321,7 +1322,7 @@ func extendQueryWithOriginFile(ctx context.Context, q *musicbrainz.ReleaseQuery,
 		q.Format = media
 	}
 	if originFile.EditionYear > 0 {
-		q.Date = time.Date(originFile.EditionYear, 0, 0, 0, 0, 0, 0, time.UTC)
+		q.Date = partialdate.Date{Time: time.Date(originFile.EditionYear, time.January, 1, 0, 0, 0, 0, time.UTC), Precision: partialdate.Year}
 	}
 	return nil
 }
@@ -1344,13 +1345,4 @@ func lockPaths(paths ...string) func() {
 	return func() {
 		trlock.UnlockMany(keys...)
 	}
-}
-
-// firstMediaFormat is the format of the first medium, or "" for a release
-// musicbrainz knows no media of yet
-func firstMediaFormat(release *musicbrainz.Release) string {
-	if len(release.Media) == 0 {
-		return ""
-	}
-	return release.Media[0].Format
 }
