@@ -297,11 +297,11 @@ integration:
         command: "/autotag.sh"
 ```
 
-And have the executable script `/autotag.sh` with the following torrent. Slskd will have `SLSKD_SCRIPT_DATA` variable as a json string with `localDirectoryName` key being the path of the directory. See the [scripts](https://github.com/slskd/slskd/blob/master/docs/config.md#scripts) documentation and all available [events](https://github.com/slskd/slskd/blob/master/src/slskd/Events/Types/Events.cs).
+And have the executable script `/autotag.sh` with the following content. Slskd will have `SLSKD_SCRIPT_DATA` variable as a json string with `localDirectoryName` key being the path of the directory. See the [scripts](https://github.com/slskd/slskd/blob/master/docs/config.md#scripts) documentation and all available [events](https://github.com/slskd/slskd/blob/master/src/slskd/Events/Types/Events.cs).
 
 ```bash
 #!/usr/bin/bash
-download_path=$(echo "${SLSKD_SCRIPT_DATA}" | jq -r .localDirectoryName)
+download_path=$(echo "${SLSKD_SCRIPT_DATA}" | jq -r '.localDirectoryName | @uri')
 
 # wget is the only thing available in the slskd container
 wget -q -O/dev/null \
@@ -311,7 +311,7 @@ wget -q -O/dev/null \
 # if you have curl available then
 # curl \
 #     --request POST \
-#     --data-urlencode "path=${download_path}" \
+#     --data "path=${download_path}" \
 #     "https://:<wrtag api key>@<wrtag host>/op/move"
 ```
 
@@ -771,7 +771,7 @@ Example track is [America Is Waiting](https://musicbrainz.org/release/3b28412d-8
 
 The following tags are automatically preserved from the original files during the tagging process, if present
 
-- ReplayGain settings
+- ReplayGain and R128 settings
 - BPM, Key, Lyrics
 - AcoustID identifiers
 - Encoder information

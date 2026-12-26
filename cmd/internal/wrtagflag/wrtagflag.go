@@ -132,7 +132,7 @@ func ResearchQuery(r *wrtag.SearchResult, imported bool) researchlink.Query {
 	q.Artist = r.Query.Artist
 	q.Album = r.Query.Release
 	q.Barcode = r.Query.Barcode
-	q.Date = r.Query.Date
+	q.Date = r.Query.Date.Time
 
 	if r.Release != nil && imported {
 		q.MBID = r.Release.ID

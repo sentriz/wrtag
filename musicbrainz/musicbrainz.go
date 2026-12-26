@@ -15,10 +15,10 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 	"unicode"
 
 	"github.com/araddon/dateparse"
+	"go.senan.xyz/wrtag/partialdate"
 	"golang.org/x/time/rate"
 )
 
@@ -55,7 +55,7 @@ type ReleaseQuery struct {
 
 	Release      string
 	Artist       string
-	Date         time.Time
+	Date         partialdate.Date
 	Format       string
 	Label        string
 	CatalogueNum string
@@ -112,7 +112,7 @@ func (c *MBClient) SearchReleases(ctx context.Context, q ReleaseQuery, limit int
 		params = append(params, field("artist", strings.ToLower(q.Artist)))
 	}
 	if !q.Date.IsZero() {
-		params = append(params, field("date", q.Date.Format(time.DateOnly)))
+		params = append(params, field("date", q.Date.String()))
 	}
 	if q.Format != "" {
 		params = append(params, boostField(field("format", strings.ToLower(q.Format)), 3)) // boosted
@@ -313,7 +313,7 @@ type Release struct {
 		Count    int  `json:"count"`
 	} `json:"cover-art-archive"`
 	Artists       []ArtistCredit `json:"artist-credit"`
-	Date          AnyTime        `json:"date"`
+	Date          AnyDate        `json:"date"`
 	Quality       string         `json:"quality"`
 	Media         []Media        `json:"media"`
 	Status        string         `json:"status"`
@@ -328,7 +328,7 @@ type Release struct {
 			Disambiguation string   `json:"disambiguation"`
 			Type           any      `json:"type"`
 		} `json:"area"`
-		Date AnyTime `json:"date"`
+		Date AnyDate `json:"date"`
 	} `json:"release-events"`
 	PackagingID string      `json:"packaging-id"`
 	LabelInfo   []LabelInfo `json:"label-info"`
@@ -336,7 +336,7 @@ type Release struct {
 }
 
 type ReleaseGroup struct {
-	FirstReleaseDate AnyTime                     `json:"first-release-date"`
+	FirstReleaseDate AnyDate                     `json:"first-release-date"`
 	Genres           []Genre                     `json:"genres"`
 	PrimaryTypeID    string                      `json:"primary-type-id"`
 	Disambiguation   string                      `json:"disambiguation"`
@@ -465,25 +465,30 @@ func artistEnName(artist Artist) string {
 // enName returns the English locale alias for a name that isn't already in a Latin script,
 // eg "二度寝" -> "Nidone". Names already in a Latin script are returned as-is, since their
 // English aliases are often unwanted expansions eg. "James Brown" -> "James Joseph Brown".
+// Legal name aliases are only used if there's no other, so an artist isn't renamed to their birth name.
 // MusicBrainz doesn't tell us the locale of the name, so we guess by looking at the alphabet used.
 func enName(name string, aliases []Alias) string {
 	if isLatin(name) {
 		return name
 	}
-	for _, a := range aliases {
-		if isEnLocale(a.Locale) && a.Primary && !a.Ended {
-			return a.Name
+	for _, legalName := range []bool{false, true} {
+		for _, a := range aliases {
+			if isEnLocale(a.Locale) && a.Primary && !a.Ended && (a.Type == aliasTypeLegalName) == legalName {
+				return a.Name
+			}
 		}
-	}
-	for _, a := range aliases {
-		if isEnLocale(a.Locale) && !a.Ended {
-			return a.Name
+		for _, a := range aliases {
+			if isEnLocale(a.Locale) && !a.Ended && (a.Type == aliasTypeLegalName) == legalName {
+				return a.Name
+			}
 		}
 	}
 	return name
 }
 
 const enLocale = "en"
+
+const aliasTypeLegalName = "Legal name"
 
 func isEnLocale(locale string) bool {
 	return locale == enLocale || strings.HasPrefix(locale, enLocale+"_")
@@ -538,11 +543,11 @@ func AnyLabelInfo(release *Release) LabelInfo {
 	return LabelInfo{}
 }
 
-type AnyTime struct {
-	time.Time
+type AnyDate struct {
+	partialdate.Date
 }
 
-func (at *AnyTime) UnmarshalJSON(data []byte) error {
+func (ad *AnyDate) UnmarshalJSON(data []byte) error {
 	var str string
 	if err := json.Unmarshal(data, &str); err != nil {
 		return err
@@ -550,10 +555,13 @@ func (at *AnyTime) UnmarshalJSON(data []byte) error {
 	if str == "" {
 		return nil
 	}
-	var err error
-	at.Time, err = dateparse.ParseAny(str)
+	layout, err := dateparse.ParseFormat(str)
 	if err != nil {
-		return fmt.Errorf("parse any: %w", err)
+		return fmt.Errorf("parse format: %w", err)
+	}
+	ad.Date, err = partialdate.Parse(layout, str)
+	if err != nil {
+		return fmt.Errorf("parse date: %w", err)
 	}
 	return nil
 }

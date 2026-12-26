@@ -126,6 +126,9 @@ const (
 	ReplayGainAlbumRange        = "REPLAYGAIN_ALBUM_RANGE"
 	ReplayGainReferenceLoudness = "REPLAYGAIN_REFERENCE_LOUDNESS"
 
+	R128TrackGain = "R128_TRACK_GAIN"
+	R128AlbumGain = "R128_ALBUM_GAIN"
+
 	BPM = "BPM"        //tag: alts "TBPM" "TMPO" "TBP"
 	Key = "INITIALKEY" //tag: alts "INITIAL_KEY" "TKEY" "TKE"
 
