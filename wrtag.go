@@ -802,6 +802,8 @@ var defaultKeepConfig = []string{
 	normtag.ReplayGainTrackRange,
 	normtag.ReplayGainAlbumRange,
 	normtag.ReplayGainReferenceLoudness,
+	normtag.R128TrackGain,
+	normtag.R128AlbumGain,
 	normtag.BPM,
 	normtag.Key,
 	normtag.Lyrics,
