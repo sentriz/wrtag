@@ -86,7 +86,7 @@ func (c *MBClient) SearchRelease(ctx context.Context, q ReleaseQuery) (*Release,
 	return release, nil
 }
 
-// ReleaseHit is one release a search found, with the search's own score (0 to 100)
+// ReleaseHit is one release a search found, with the search's own score (0 to 100).
 type ReleaseHit struct {
 	ID    string `json:"id"`
 	Score int    `json:"score"`
@@ -94,7 +94,7 @@ type ReleaseHit struct {
 
 // SearchReleases returns up to limit releases for the query, best first, so a
 // caller can compare more than the first one with its files. ErrNoResults when
-// there are none
+// there are none.
 func (c *MBClient) SearchReleases(ctx context.Context, q ReleaseQuery, limit int) ([]ReleaseHit, error) {
 	// https://beta.musicbrainz.org/doc/MusicBrainz_API/Search#Release
 

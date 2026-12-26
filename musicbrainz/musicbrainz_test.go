@@ -115,7 +115,7 @@ func TestSearchReleases(t *testing.T) {
 	var limit string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		limit = r.URL.Query().Get("limit")
-		fmt.Fprint(w, `{"releases": [{"id": "a", "score": 100}, {"id": "", "score": 90}, {"id": "b", "score": 80}]}`)
+		_, _ = fmt.Fprint(w, `{"releases": [{"id": "a", "score": 100}, {"id": "", "score": 90}, {"id": "b", "score": 80}]}`)
 	}))
 	t.Cleanup(srv.Close)
 	client := &MBClient{BaseURL: srv.URL, HTTPClient: srv.Client(), Limiter: rate.NewLimiter(rate.Inf, 1)}
