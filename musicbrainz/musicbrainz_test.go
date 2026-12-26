@@ -77,8 +77,8 @@ func TestArtistsEnNamesLegalName(t *testing.T) {
 		return ArtistsEnNames([]ArtistCredit{{Artist: Artist{Name: name, Aliases: aliases}}})
 	}
 
-	assert.Equal(t, []string{"星空はな"}, enNames("星空はな", legal))
-	assert.Equal(t, []string{"星空はな"}, enNames("星空はな", legalPrimary))
+	assert.Equal(t, []string{"Hanako Yamada"}, enNames("星空はな", legal))
+	assert.Equal(t, []string{"Hanako Yamada"}, enNames("星空はな", legalPrimary))
 	assert.Equal(t, []string{"Hoshizora Hana"}, enNames("星空はな", legalPrimary, stage))
 	assert.Equal(t, []string{"Hoshizora Hana"}, enNames("Hoshizora Hana", legalPrimary))
 }
