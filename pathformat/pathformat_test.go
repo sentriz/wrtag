@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.senan.xyz/wrtag/musicbrainz"
+	"go.senan.xyz/wrtag/partialdate"
 	"go.senan.xyz/wrtag/pathformat"
 )
 
@@ -54,7 +55,7 @@ func TestPathFormat(t *testing.T) {
 	release := musicbrainz.Release{
 		Title: "Valvable",
 		ReleaseGroup: musicbrainz.ReleaseGroup{
-			FirstReleaseDate: musicbrainz.AnyTime{Time: time.Date(2019, time.January, 0, 0, 0, 0, 0, time.UTC)},
+			FirstReleaseDate: musicbrainz.AnyDate{Date: partialdate.Date{Time: time.Date(2019, time.January, 0, 0, 0, 0, 0, time.UTC)}},
 		},
 		Artists: []musicbrainz.ArtistCredit{
 			{

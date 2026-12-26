@@ -15,10 +15,10 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 	"unicode"
 
 	"github.com/araddon/dateparse"
+	"go.senan.xyz/wrtag/partialdate"
 	"golang.org/x/time/rate"
 )
 
@@ -55,7 +55,7 @@ type ReleaseQuery struct {
 
 	Release      string
 	Artist       string
-	Date         time.Time
+	Date         partialdate.Date
 	Format       string
 	Label        string
 	CatalogueNum string
@@ -88,7 +88,7 @@ func (c *MBClient) SearchRelease(ctx context.Context, q ReleaseQuery) (*Release,
 		params = append(params, field("artist", strings.ToLower(q.Artist)))
 	}
 	if !q.Date.IsZero() {
-		params = append(params, field("date", q.Date.Format(time.DateOnly)))
+		params = append(params, field("date", q.Date.String()))
 	}
 	if q.Format != "" {
 		params = append(params, boostField(field("format", strings.ToLower(q.Format)), 3)) // boosted
@@ -298,7 +298,7 @@ type Release struct {
 		Count    int  `json:"count"`
 	} `json:"cover-art-archive"`
 	Artists       []ArtistCredit `json:"artist-credit"`
-	Date          AnyTime        `json:"date"`
+	Date          AnyDate        `json:"date"`
 	Quality       string         `json:"quality"`
 	Media         []Media        `json:"media"`
 	Status        string         `json:"status"`
@@ -313,7 +313,7 @@ type Release struct {
 			Disambiguation string   `json:"disambiguation"`
 			Type           any      `json:"type"`
 		} `json:"area"`
-		Date AnyTime `json:"date"`
+		Date AnyDate `json:"date"`
 	} `json:"release-events"`
 	PackagingID string      `json:"packaging-id"`
 	LabelInfo   []LabelInfo `json:"label-info"`
@@ -321,7 +321,7 @@ type Release struct {
 }
 
 type ReleaseGroup struct {
-	FirstReleaseDate AnyTime                     `json:"first-release-date"`
+	FirstReleaseDate AnyDate                     `json:"first-release-date"`
 	Genres           []Genre                     `json:"genres"`
 	PrimaryTypeID    string                      `json:"primary-type-id"`
 	Disambiguation   string                      `json:"disambiguation"`
@@ -528,11 +528,11 @@ func AnyLabelInfo(release *Release) LabelInfo {
 	return LabelInfo{}
 }
 
-type AnyTime struct {
-	time.Time
+type AnyDate struct {
+	partialdate.Date
 }
 
-func (at *AnyTime) UnmarshalJSON(data []byte) error {
+func (ad *AnyDate) UnmarshalJSON(data []byte) error {
 	var str string
 	if err := json.Unmarshal(data, &str); err != nil {
 		return err
@@ -540,10 +540,13 @@ func (at *AnyTime) UnmarshalJSON(data []byte) error {
 	if str == "" {
 		return nil
 	}
-	var err error
-	at.Time, err = dateparse.ParseAny(str)
+	layout, err := dateparse.ParseFormat(str)
 	if err != nil {
-		return fmt.Errorf("parse any: %w", err)
+		return fmt.Errorf("parse format: %w", err)
+	}
+	ad.Date, err = partialdate.Parse(layout, str)
+	if err != nil {
+		return fmt.Errorf("parse date: %w", err)
 	}
 	return nil
 }
