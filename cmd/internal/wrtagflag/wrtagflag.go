@@ -112,6 +112,8 @@ func Config() *wrtag.Config {
 	cfg.FileMode = defaultFileMode
 	flag.Var(&fileModeParser{&cfg.FileMode}, "file-mode", "File mode for destinations files (on Unix-like systems, the default respects current umask)")
 
+	flag.BoolVar(&cfg.FromFilename, "from-filename", false, "Guess missing title, artist, and track number tags from audio filenames before matching")
+
 	return &cfg
 }
 

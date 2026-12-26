@@ -1,0 +1,37 @@
+env WRTAG_PATH_FORMAT='albums/{{ .Release.Title | safepath }}/{{ .Track.Position }}{{ .Ext }}'
+env WRTAG_FROM_FILENAME='true'
+
+exec tag write 'kat_moda/02 - Jeff Mills - The Bells.flac'
+exec tag write 'kat_moda/01 - Jeff Mills - Alarms.flac'
+exec tag write 'kat_moda/03 - Jeff Mills - The Bells (Festival mix).flac'
+
+# tracks are enriched from their filenames before sorting, query, and diff
+exec wrtag copy kat_moda
+
+exec find albums/
+cmp stdout exp-layout
+
+# source tags are never written
+exec tag check 'kat_moda/*.flac' title , artist , tracknumber
+
+# destination files get the matched release tags
+exec tag check 'albums/Kat Moda/1.flac' title 'Alarms' , artist 'Jeff Mills' , tracknumber 1
+exec tag check 'albums/Kat Moda/2.flac' title 'The Bells' , artist 'Jeff Mills' , tracknumber 2
+exec tag check 'albums/Kat Moda/3.flac' title 'The Bells (Festival mix)' , artist 'Jeff Mills' , tracknumber 3
+
+# a failed match leaves enriched source tags unwritten
+exec tag write 'no_match/01 - Jeff Mills - Nope One.flac'
+exec tag write 'no_match/02 - Jeff Mills - Nope Two.flac'
+exec tag write 'no_match/03 - Jeff Mills - Nope Three.flac'
+
+! exec wrtag copy no_match
+stderr 'score too low'
+exec tag check 'no_match/*.flac' title , artist , tracknumber
+
+-- exp-layout --
+albums
+albums/Kat Moda
+albums/Kat Moda/1.flac
+albums/Kat Moda/2.flac
+albums/Kat Moda/3.flac
+albums/Kat Moda/cover.jpg

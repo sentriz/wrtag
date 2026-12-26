@@ -27,6 +27,7 @@ To describe the general workflow:
 2. [Included tools](#included-tools)
    - [Tool `wrtag`](#tool-wrtag)
      - [Importing new music](#importing-new-music)
+       - [Guessing tags from filenames](#guessing-tags-from-filenames)
      - [Re-tagging already imported music](#re-tagging-already-imported-music)
      - [Available operations](#available-operations)
    - [Tool `wrtagweb`](#tool-wrtagweb)
@@ -105,6 +106,31 @@ If the source files should be left alone, `wrtag` also provides a `copy` operati
 $ wrtag copy -yes "Example"      # copies and tags `Example` into the library, use anyway even if low match
 $ wrtag copy -mbid "abc" -yes    # overwrite matched MusicBrainz release UUID even if low match
 ```
+
+#### Guessing tags from filenames
+
+Enable `-from-filename`, `WRTAG_FROM_FILENAME=true`, or `from-filename true` to fill missing title, artist, and track number tags from audio filenames before matching. This is useful for untagged or poorly tagged incoming files. Enrichment only changes tags in memory; source files are never written to, and existing tags are never overwritten.
+
+Filename enrichment only runs when at least one track in the directory has no title. All files must match the same pattern, and a mixed directory is left untouched.
+
+Supported filename patterns, most specific first:
+
+| Pattern | Example | Fills |
+| ------- | ------- | ----- |
+| `NN - Artist - Title [- Tag]` | `01 - Jeff Mills - Alarms.flac` | track, artist, title |
+| `NN Artist - Title [- Tag]` | `01 Jeff Mills - Alarms.flac` | track, artist, title |
+| `NN - Title` / `NN. Title` / `NN_Title` | `01 - Alarms.flac` | track, title |
+| `Artist - Title [- Tag]` | `Jeff Mills - Alarms.flac` | artist, title |
+| `Title by Artist` | `Alarms by Jeff Mills.flac` | title, artist |
+| `[track]NN...` | `track01.flac` | track number and fallback title |
+| `Title` | `Alarms.flac` | title |
+
+Limitations and ambiguity:
+
+- A single `A - B` filename has no way to tell whether it is `Artist - Title` or `Title - Artist`, so it is treated as `Artist - Title`. Swapped detection only works across multiple files where the artist or title field is constant (for example `Song One - The Artist.flac` and `Song Two - The Artist.flac` are recognised as swapped).
+- A trailing ` - Tag` (for example `- live`) is ignored and does not set any tag.
+- Numbers inside filenames are only used as track numbers when the filename matches one of the numbered patterns; album, disc, and other fields are never guessed.
+- If every file already has a title, enrichment is skipped entirely even if artist or track numbers are missing.
 
 ### Re-tagging already imported music
 
@@ -436,6 +462,7 @@ Global configuration is used by all tools. Any option can be provided with a CLI
 | -cover-upgrade    | WRTAG_COVER_UPGRADE    | cover-upgrade    | Fetch cover art when "missing" locally, "always" to upgrade local covers, or "never" (default missing)                     |
 | -diff-weight      | WRTAG_DIFF_WEIGHT      | diff-weight      | Adjust distance weighting for a tag (0 to ignore) (stackable)                                                              |
 | -file-mode        | WRTAG_FILE_MODE        | file-mode        | File mode for destinations files (on Unix-like systems, the default respects current umask) (default 0644)                 |
+| -from-filename    | WRTAG_FROM_FILENAME    | from-filename    | Guess missing title, artist, and track number tags from audio filenames before matching                                     |
 | -keep-file        | WRTAG_KEEP_FILE        | keep-file        | Define an extra file path or glob pattern to keep when moving/copying to root dir (stackable)                              |
 | -log-level        | WRTAG_LOG_LEVEL        | log-level        | Set the logging level (default INFO)                                                                                       |
 | -mb-base-url      | WRTAG_MB_BASE_URL      | mb-base-url      | MusicBrainz base URL (default "<https://musicbrainz.org/ws/2/>")                                                           |
