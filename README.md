@@ -771,7 +771,7 @@ Example track is [America Is Waiting](https://musicbrainz.org/release/3b28412d-8
 
 The following tags are automatically preserved from the original files during the tagging process, if present
 
-- ReplayGain settings
+- ReplayGain and R128 settings
 - BPM, Key, Lyrics
 - AcoustID identifiers
 - Encoder information
