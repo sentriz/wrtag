@@ -528,6 +528,13 @@ func AnyLabelInfo(release *Release) LabelInfo {
 	return LabelInfo{}
 }
 
+func AnyMedia(release *Release) Media {
+	if len(release.Media) > 0 {
+		return release.Media[0]
+	}
+	return Media{}
+}
+
 type AnyDate struct {
 	partialdate.Date
 }
