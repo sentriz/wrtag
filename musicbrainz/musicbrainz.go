@@ -150,11 +150,10 @@ func (c *MBClient) SearchReleases(ctx context.Context, q ReleaseQuery, limit int
 	if err := c.request(ctx, req, &sr); err != nil {
 		return nil, fmt.Errorf("request release: %w", err)
 	}
-	hits := slices.DeleteFunc(sr.Releases, func(h ReleaseHit) bool { return h.ID == "" })
-	if len(hits) == 0 {
+	if len(sr.Releases) == 0 {
 		return nil, ErrNoResults
 	}
-	return hits, nil
+	return sr.Releases, nil
 }
 
 func (c *MBClient) request(ctx context.Context, r *http.Request, dest any) error {
