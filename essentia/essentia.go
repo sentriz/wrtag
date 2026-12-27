@@ -28,12 +28,6 @@ func Read(ctx context.Context, path string) (info *Info, err error) {
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 
-	defer func() {
-		if err != nil && stderr.Len() > 0 {
-			err = fmt.Errorf("%w: stderr: %q", err, stderr.String())
-		}
-	}()
-
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		return nil, fmt.Errorf("get stdout pipe: %w", err)
@@ -45,6 +39,21 @@ func Read(ctx context.Context, path string) (info *Info, err error) {
 	if err := cmd.Start(); err != nil {
 		return nil, fmt.Errorf("start cmd: %w", err)
 	}
+
+	defer func() {
+		// Drain stdout so the subprocess can exit and the pipe reads complete
+		// before Wait, even on early decode errors.
+		if _, copyErr := io.Copy(io.Discard, stdout); copyErr != nil && err == nil {
+			err = fmt.Errorf("drain stdout: %w", copyErr)
+		}
+		waitErr := cmd.Wait()
+		if waitErr != nil && err == nil {
+			err = fmt.Errorf("wait cmd: %w", waitErr)
+		}
+		if err != nil && stderr.Len() > 0 {
+			err = fmt.Errorf("%w: stderr: %q", err, stderr.String())
+		}
+	}()
 
 	// streaming_extractor_music outputs progress messages and warnings to stdout before the JSON output
 	reader, err := skipToJSON(stdout)
