@@ -408,6 +408,17 @@ func ArtistsCreditString(credits []ArtistCredit) string {
 	return joinCredits(ArtistsCreditNames(credits), credits)
 }
 
+func ArtistsCreditEnNames(credits []ArtistCredit) []string {
+	var r []string
+	for _, c := range credits {
+		r = append(r, enName(cmp.Or(c.Name, c.Artist.Name), c.Artist.Aliases))
+	}
+	return r
+}
+func ArtistsCreditEnString(credits []ArtistCredit) string {
+	return joinCredits(ArtistsCreditEnNames(credits), credits)
+}
+
 func ArtistsSortNames(credits []ArtistCredit) []string {
 	var r []string
 	for _, c := range credits {

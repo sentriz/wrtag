@@ -62,6 +62,8 @@ func TestArtists(t *testing.T) {
 	assert.Equal(t, "Momoko Kikuchi & Madonna", ArtistsEnString(credits))
 	assert.Equal(t, []string{"桃子", "Madonna"}, ArtistsCreditNames(credits))
 	assert.Equal(t, "桃子 & Madonna", ArtistsCreditString(credits))
+	assert.Equal(t, []string{"Momoko Kikuchi", "Madonna"}, ArtistsCreditEnNames(credits))
+	assert.Equal(t, "Momoko Kikuchi & Madonna", ArtistsCreditEnString(credits))
 	assert.Equal(t, []string{"Kikuchi, Momoko", "Madonna"}, ArtistsSortNames(credits))
 	assert.Equal(t, "Kikuchi, Momoko & Madonna", ArtistsSortString(credits))
 }
@@ -81,6 +83,48 @@ func TestArtistsEnNamesLegalName(t *testing.T) {
 	assert.Equal(t, []string{"Hanako Yamada"}, enNames("星空はな", legalPrimary))
 	assert.Equal(t, []string{"Hoshizora Hana"}, enNames("星空はな", legalPrimary, stage))
 	assert.Equal(t, []string{"Hoshizora Hana"}, enNames("Hoshizora Hana", legalPrimary))
+}
+
+func TestArtistsEnAliasRules(t *testing.T) {
+	t.Parallel()
+
+	// A non-Latin artist uses its primary English alias; a Latin artist keeps its
+	// name even when it has an English alias.
+	toyBox := Artist{
+		Name: "といぼっくす",
+		Aliases: []Alias{
+			{Name: "Toy Box (old)", Locale: "en"},
+			{Name: "The Toy Box", Locale: "en", Primary: true},
+		},
+	}
+	jamesBrown := Artist{
+		Name: "James Brown",
+		Aliases: []Alias{
+			{Name: "James Joseph Brown", Locale: "en", Primary: true},
+		},
+	}
+	// With no primary English alias, fall back to any non-ended English alias.
+	fallback := Artist{
+		Name: "二度寝",
+		Aliases: []Alias{
+			{Name: "Nidone (ja)", Locale: "ja", Primary: true},
+			{Name: "Nidone", Locale: "en"},
+		},
+	}
+
+	credits := []ArtistCredit{
+		{Name: "といぼっくす", JoinPhrase: " feat. ", Artist: toyBox},
+		{Name: "James Brown", JoinPhrase: " & ", Artist: jamesBrown},
+		{Name: "二度寝", Artist: fallback},
+	}
+
+	assert.Equal(t, []string{"The Toy Box", "James Brown", "Nidone"}, ArtistsEnNames(credits))
+	assert.Equal(t, "The Toy Box feat. James Brown & Nidone", ArtistsEnString(credits))
+	assert.Equal(t, []string{"The Toy Box", "James Brown", "Nidone"}, ArtistsCreditEnNames(credits))
+	assert.Equal(t, "The Toy Box feat. James Brown & Nidone", ArtistsCreditEnString(credits))
+
+	assert.Equal(t, []string{"といぼっくす", "James Brown", "二度寝"}, ArtistsNames(credits))
+	assert.Equal(t, []string{"といぼっくす", "James Brown", "二度寝"}, ArtistsCreditNames(credits))
 }
 
 func TestReleaseEnTitle(t *testing.T) {
