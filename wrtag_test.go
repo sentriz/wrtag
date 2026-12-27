@@ -5,6 +5,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.senan.xyz/wrtag/musicbrainz"
+	"go.senan.xyz/wrtag/tags/normtag"
 )
 
 // ⚠️ Note, core wrtag functionality is tested from ./cmd/wrtag/
@@ -170,4 +172,142 @@ func TestReflinkCanModifyDest(t *testing.T) {
 
 	dryRunReflink := NewReflink(true)
 	assert.False(t, dryRunReflink.CanModifyDest())
+}
+
+func TestWriteReleaseUsesEnglishArtistAliases(t *testing.T) {
+	t.Parallel()
+
+	toyBox := musicbrainz.Artist{
+		ID:       "toybox-id",
+		Name:     "といぼっくす",
+		SortName: "といぼっくす",
+		Aliases: []musicbrainz.Alias{
+			{Name: "The Toy Box", Locale: "en", Primary: true},
+		},
+	}
+	jamesBrown := musicbrainz.Artist{
+		ID:       "james-brown-id",
+		Name:     "James Brown",
+		SortName: "Brown, James",
+		Aliases: []musicbrainz.Alias{
+			{Name: "James Joseph Brown", Locale: "en", Primary: true},
+		},
+	}
+	fallback := musicbrainz.Artist{
+		ID:       "fallback-id",
+		Name:     "二度寝",
+		SortName: "二度寝",
+		Aliases: []musicbrainz.Alias{
+			{Name: "Nidone", Locale: "en"},
+		},
+	}
+	credits := []musicbrainz.ArtistCredit{
+		{Name: "といぼっくす", JoinPhrase: " & ", Artist: toyBox},
+		{Name: "James Brown", JoinPhrase: " feat. ", Artist: jamesBrown},
+		{Name: "二度寝", Artist: fallback},
+	}
+
+	track := musicbrainz.Track{
+		ID:       "track-id",
+		Title:    "Track",
+		Position: 1,
+		Artists:  credits,
+	}
+	track.Recording.ID = "recording-id"
+
+	release := &musicbrainz.Release{
+		ID:      "release-id",
+		Title:   "Acoustic YMO",
+		Artists: credits,
+		LabelInfo: []musicbrainz.LabelInfo{{
+			Label:         musicbrainz.Label{Name: "Label"},
+			CatalogNumber: "CAT",
+		}},
+		Media: []musicbrainz.Media{{
+			Position:   1,
+			TrackCount: 1,
+			Format:     "CD",
+			Tracks:     []musicbrainz.Track{track},
+		}},
+	}
+
+	dest := map[string][]string{}
+	WriteRelease(dest, release, musicbrainz.AnyLabelInfo(release), nil, &release.Media[0], &track)
+
+	const expectedCredit = "The Toy Box & James Brown feat. Nidone"
+	for _, tag := range []string{
+		normtag.AlbumArtist,
+		normtag.Artist,
+		normtag.AlbumArtistCredit,
+		normtag.ArtistCredit,
+	} {
+		assert.Equal(t, expectedCredit, normtag.Get(dest, tag), tag)
+	}
+
+	expectedNames := []string{"The Toy Box", "James Brown", "Nidone"}
+	for _, tag := range []string{
+		normtag.AlbumArtists,
+		normtag.Artists,
+		normtag.AlbumArtistsCredit,
+		normtag.ArtistsCredit,
+	} {
+		assert.Equal(t, expectedNames, normtag.Values(dest, tag), tag)
+	}
+
+	assert.Equal(t, "release-id", normtag.Get(dest, normtag.MusicBrainzReleaseID))
+	assert.Equal(t, "track-id", normtag.Get(dest, normtag.MusicBrainzTrackID))
+	assert.Equal(t, "recording-id", normtag.Get(dest, normtag.MusicBrainzRecordingID))
+	expectedIDs := []string{"toybox-id", "james-brown-id", "fallback-id"}
+	assert.Equal(t, expectedIDs, normtag.Values(dest, normtag.MusicBrainzAlbumArtistID))
+	assert.Equal(t, expectedIDs, normtag.Values(dest, normtag.MusicBrainzArtistID))
+}
+
+func TestDiffReleaseUsesEnglishArtistAliases(t *testing.T) {
+	t.Parallel()
+
+	artist := musicbrainz.Artist{
+		Name: "といぼっくす",
+		Aliases: []musicbrainz.Alias{
+			{Name: "The Toy Box", Locale: "en", Primary: true},
+		},
+	}
+	credits := []musicbrainz.ArtistCredit{{Name: "といぼっくす", Artist: artist}}
+	release := &musicbrainz.Release{
+		Title:   "Acoustic YMO",
+		Artists: credits,
+		Barcode: "123",
+		LabelInfo: []musicbrainz.LabelInfo{{
+			Label:         musicbrainz.Label{Name: "Label"},
+			CatalogNumber: "CAT",
+		}},
+		Media: []musicbrainz.Media{{Format: "CD"}},
+	}
+	track := musicbrainz.Track{Title: "Track", Artists: credits}
+	tagFiles := []map[string][]string{{
+		normtag.Album:        {"Acoustic YMO"},
+		normtag.AlbumArtist:  {"The Toy Box"},
+		normtag.Label:        {"Label"},
+		normtag.CatalogueNum: {"CAT"},
+		normtag.Barcode:      {"123"},
+		normtag.MediaFormat:  {"CD"},
+		normtag.Artist:       {"The Toy Box"},
+		normtag.Title:        {"Track"},
+	}}
+
+	score, diffs := DiffRelease(nil, release, []musicbrainz.Track{track}, tagFiles)
+	assert.InDelta(t, 100, score, 0)
+
+	var foundArtist, foundTrack bool
+	for _, d := range diffs {
+		switch d.Field {
+		case "artist":
+			foundArtist = true
+			assert.True(t, d.Equal)
+		case "track 1":
+			foundTrack = true
+			assert.True(t, d.Equal)
+		}
+	}
+	assert.True(t, foundArtist)
+	assert.True(t, foundTrack)
 }

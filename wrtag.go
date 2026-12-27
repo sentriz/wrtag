@@ -558,10 +558,10 @@ func WriteRelease(
 	// normtag.Set(t, x, trimZero(y)...) so that we clear out tags with no value from the map
 
 	normtag.Set(t, normtag.Album, trimZero(release.Title)...)
-	normtag.Set(t, normtag.AlbumArtist, trimZero(musicbrainz.ArtistsString(release.Artists))...)
-	normtag.Set(t, normtag.AlbumArtists, trimZero(musicbrainz.ArtistsNames(release.Artists)...)...)
-	normtag.Set(t, normtag.AlbumArtistCredit, trimZero(musicbrainz.ArtistsCreditString(release.Artists))...)
-	normtag.Set(t, normtag.AlbumArtistsCredit, trimZero(musicbrainz.ArtistsCreditNames(release.Artists)...)...)
+	normtag.Set(t, normtag.AlbumArtist, trimZero(musicbrainz.ArtistsEnString(release.Artists))...)
+	normtag.Set(t, normtag.AlbumArtists, trimZero(musicbrainz.ArtistsEnNames(release.Artists)...)...)
+	normtag.Set(t, normtag.AlbumArtistCredit, trimZero(musicbrainz.ArtistsCreditEnString(release.Artists))...)
+	normtag.Set(t, normtag.AlbumArtistsCredit, trimZero(musicbrainz.ArtistsCreditEnNames(release.Artists)...)...)
 	normtag.Set(t, normtag.Date, trimZero(release.Date.String())...)
 	normtag.Set(t, normtag.OriginalDate, trimZero(release.ReleaseGroup.FirstReleaseDate.String())...)
 	normtag.Set(t, normtag.MediaFormat, trimZero(musicbrainz.AnyMedia(release).Format)...)
@@ -577,10 +577,10 @@ func WriteRelease(
 	normtag.Set(t, normtag.MusicBrainzAlbumComment, trimZero(disambiguation)...)
 
 	normtag.Set(t, normtag.Title, trimZero(trk.Title)...)
-	normtag.Set(t, normtag.Artist, trimZero(musicbrainz.ArtistsString(trk.Artists))...)
-	normtag.Set(t, normtag.Artists, trimZero(musicbrainz.ArtistsNames(trk.Artists)...)...)
-	normtag.Set(t, normtag.ArtistCredit, trimZero(musicbrainz.ArtistsCreditString(trk.Artists))...)
-	normtag.Set(t, normtag.ArtistsCredit, trimZero(musicbrainz.ArtistsCreditNames(trk.Artists)...)...)
+	normtag.Set(t, normtag.Artist, trimZero(musicbrainz.ArtistsEnString(trk.Artists))...)
+	normtag.Set(t, normtag.Artists, trimZero(musicbrainz.ArtistsEnNames(trk.Artists)...)...)
+	normtag.Set(t, normtag.ArtistCredit, trimZero(musicbrainz.ArtistsCreditEnString(trk.Artists))...)
+	normtag.Set(t, normtag.ArtistsCredit, trimZero(musicbrainz.ArtistsCreditEnNames(trk.Artists)...)...)
 	normtag.Set(t, normtag.Genre, trimZero(cmp.Or(genreNames...))...)
 	normtag.Set(t, normtag.Genres, trimZero(genreNames...)...)
 	normtag.Set(t, normtag.TrackNumber, trimZero(strconv.Itoa(trk.Position))...)
@@ -690,7 +690,7 @@ func DiffRelease(weights DiffWeights, release *musicbrainz.Release, tracks []mus
 		tf := tagFiles[0]
 		diffs = append(diffs,
 			diff(weight("release"), "release", normtag.Get(tf, normtag.Album), release.Title),
-			diff(weight("artist"), "artist", normtag.Get(tf, normtag.AlbumArtist), musicbrainz.ArtistsString(release.Artists)),
+			diff(weight("artist"), "artist", normtag.Get(tf, normtag.AlbumArtist), musicbrainz.ArtistsEnString(release.Artists)),
 			diff(weight("label"), "label", normtag.Get(tf, normtag.Label), labelInfo.Label.Name),
 			diff(weight("catalogue num"), "catalogue num", normtag.Get(tf, normtag.CatalogueNum), labelInfo.CatalogNumber),
 			diff(weight("barcode"), "barcode", normtag.Get(tf, normtag.Barcode), release.Barcode),
@@ -706,7 +706,7 @@ func DiffRelease(weights DiffWeights, release *musicbrainz.Release, tracks []mus
 		}
 		if i < len(tracks) {
 			track := tracks[i]
-			b = strings.Join(trimZero(musicbrainz.ArtistsString(track.Artists), track.Title), " – ")
+			b = strings.Join(trimZero(musicbrainz.ArtistsEnString(track.Artists), track.Title), " – ")
 		}
 		diffs = append(diffs, diff(weight("track"), fmt.Sprintf("track %d", i+1), a, b))
 	}
