@@ -180,3 +180,41 @@ func (f *fakeSource) Search(ctx context.Context, artist, song string, duration t
 	f.called = true
 	return f.lyrics, f.err
 }
+
+// Genius writes names without accents, and pages begin with a capital letter
+// whatever the script.
+func TestGeniusNames(t *testing.T) {
+	t.Parallel()
+
+	for name, tc := range map[string]struct {
+		artist, song string
+		want         []string
+	}{
+		"plain":           {"The Band", "Song", []string{"/The-band-song-lyrics"}},
+		"accent in front": {"Ólafur Arnalds", "So Far", []string{"/Olafur-arnalds-so-far-lyrics", "/Ólafur-arnalds-so-far-lyrics"}},
+		"accent inside":   {"Die Ärzte", "Schrei", []string{"/Die-arzte-schrei-lyrics", "/Die-ärzte-schrei-lyrics"}},
+		"another script":  {"кино", "Звезда", []string{"/Кино-звезда-lyrics"}},
+		"no name":         {"", "", []string{"/--lyrics"}},
+		"percent sign":    {"100% Wolf", "Song", []string{"/100-wolf-song-lyrics"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			var got []string
+			var src lyrics.Genius
+			src.Limiter = rate.NewLimiter(rate.Inf, 0)
+			src.HTTPClient = &http.Client{Transport: roundTrip(func(r *http.Request) (*http.Response, error) {
+				got = append(got, r.URL.Path)
+				return &http.Response{StatusCode: http.StatusNotFound, Body: http.NoBody}, nil
+			})}
+
+			_, err := src.Search(t.Context(), tc.artist, tc.song, 0)
+			require.ErrorIs(t, err, lyrics.ErrTrackNotFound)
+			assert.Equal(t, tc.want, got)
+		})
+	}
+}
+
+type roundTrip func(*http.Request) (*http.Response, error)
+
+func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
