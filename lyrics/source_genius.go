@@ -30,6 +30,7 @@ var geniusEsc = strings.NewReplacer(
 	".", "",
 	"/", "",
 	"?", "",
+	"%", "", // else JoinPath takes it for an escape and drops the page
 	"!", "",
 	",", "",
 )

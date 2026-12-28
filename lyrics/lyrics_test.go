@@ -195,6 +195,7 @@ func TestGeniusNames(t *testing.T) {
 		"accent inside":   {"Die Ärzte", "Schrei", []string{"/Die-arzte-schrei-lyrics", "/Die-ärzte-schrei-lyrics"}},
 		"another script":  {"кино", "Звезда", []string{"/Кино-звезда-lyrics"}},
 		"no name":         {"", "", []string{"/--lyrics"}},
+		"percent sign":    {"100% Wolf", "Song", []string{"/100-wolf-song-lyrics"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
