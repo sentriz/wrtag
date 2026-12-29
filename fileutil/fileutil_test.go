@@ -26,6 +26,31 @@ func TestSafePath(t *testing.T) {
 	assert.Equal(t, "(2007)", fileutil.SafePath("(2007) ✝")) // need to fix this
 }
 
+func TestSafePathJapanese(t *testing.T) {
+	t.Parallel()
+
+	// Hepburn romanisation, not unidecode's character-by-character kana table.
+	assert.Equal(t, "Wotamerongurupu", fileutil.SafePath("ウォーターメロングループ"))
+	assert.Equal(t, "Japanizu Garu", fileutil.SafePath("ジャパニーズ・ガール"))
+	assert.Equal(t, "Toibokkusu", fileutil.SafePath("といぼっくす"))
+	assert.Equal(t, "Gyugyudondon", fileutil.SafePath("ぎゅぎゅどんどん"))
+	assert.Equal(t, "Kyaripamyupamyu", fileutil.SafePath("きゃりーぱみゅぱみゅ"))
+	assert.Equal(t, "Vaiorin", fileutil.SafePath("ヴァイオリン"))
+	assert.Equal(t, "Kohi", fileutil.SafePath("コーヒー"))
+	assert.Equal(t, "N'a", fileutil.SafePath("ンア"))
+
+	// Kanji readings from KAKASI rather than unidecode's Mandarin pinyin.
+	assert.Equal(t, "Yamashita Tatsurou", fileutil.SafePath("山下達郎"))
+	assert.Equal(t, "Kishi Kaisen", fileutil.SafePath("起死開戦"))
+	assert.Equal(t, "Fuyuu Kuukan", fileutil.SafePath("浮遊空間"))
+	assert.Equal(t, "Muchitsujo-chaos-", fileutil.SafePath("無秩序-chaos-"))
+	assert.Equal(t, "Kikuchi Momoko", fileutil.SafePath("菊池桃子"))
+
+	// Chinese text containing kanji KAKASI cannot read falls back to unidecode pinyin.
+	assert.Equal(t, "Zai Jian", fileutil.SafePath("再见"))
+	assert.Equal(t, "Zhou Jie Lun", fileutil.SafePath("周杰伦"))
+}
+
 func TestSafePathUnicode(t *testing.T) {
 	t.Parallel()
 
