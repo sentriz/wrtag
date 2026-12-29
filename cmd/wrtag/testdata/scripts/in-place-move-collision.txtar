@@ -9,6 +9,22 @@ exec tag write 'albums/Kat Moda/2.flac' tracknumber 1 , title 'Alarms' , comment
 exec tag write 'albums/Kat Moda/3.flac' tracknumber 2 , title 'The Bells' , comment 'source-3'
 exec tag write 'albums/Kat Moda/*.flac' musicbrainz_albumid 'e47d04a4-7460-427d-a731-cc82386d85f1'
 
+# Append distinct bytes to each source file. Tag rewrites after the move use
+# the pre-move PathTags, so final tags alone cannot detect swapped audio.
+exec append 'albums/Kat Moda/1.flac' payload-1
+exec append 'albums/Kat Moda/2.flac' payload-2
+exec append 'albums/Kat Moda/3.flac' payload-3
+
+# A dry run must not stage temp files or modify any sources.
+exec wrtag move -dry-run -yes 'albums/Kat Moda/'
+stderr -count=3 '\bmsg=move\b'
+! stderr 'wrtag-move'
+exec find albums/
+cmp stdout exp-layout
+exec grep 'payload-source-1' 'albums/Kat Moda/1.flac'
+exec grep 'payload-source-2' 'albums/Kat Moda/2.flac'
+exec grep 'payload-source-3' 'albums/Kat Moda/3.flac'
+
 # Every source file must survive the in-place move. Without staging, the
 # sequential renames overwrite unprocessed source files and only one remains.
 exec wrtag move -yes 'albums/Kat Moda/'
@@ -22,9 +38,23 @@ exec tag check 'albums/Kat Moda/1.flac' comment 'source-2' , title 'Alarms'
 exec tag check 'albums/Kat Moda/2.flac' comment 'source-3' , title 'The Bells'
 exec tag check 'albums/Kat Moda/3.flac' comment 'source-1' , title 'The Bells (Festival mix)'
 
+# The audio payloads follow the same mapping as the tags.
+exec grep 'payload-source-2' 'albums/Kat Moda/1.flac'
+exec grep 'payload-source-3' 'albums/Kat Moda/2.flac'
+exec grep 'payload-source-1' 'albums/Kat Moda/3.flac'
+! exec grep 'payload-source-1' 'albums/Kat Moda/1.flac'
+! exec grep 'payload-source-2' 'albums/Kat Moda/2.flac'
+! exec grep 'payload-source-3' 'albums/Kat Moda/3.flac'
+
 -- exp-layout --
 albums
 albums/Kat Moda
 albums/Kat Moda/1.flac
 albums/Kat Moda/2.flac
 albums/Kat Moda/3.flac
+-- payload-1 --
+payload-source-1
+-- payload-2 --
+payload-source-2
+-- payload-3 --
+payload-source-3

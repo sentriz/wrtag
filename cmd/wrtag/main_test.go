@@ -47,6 +47,7 @@ func TestMain(m *testing.M) {
 		"file-mode": mainFileMode,
 		"mod-time":  mainModTime,
 		"rand":      mainRand,
+		"append":    mainAppend,
 	})
 }
 
@@ -233,6 +234,37 @@ func mainRand() {
 	_, _ = io.Copy(f, io.LimitReader(rand.Reader, int64(size)))
 }
 
+func mainAppend() {
+	flag.Parse()
+
+	dst, srcs := flag.Arg(0), flag.Args()[1:]
+	if dst == "" || len(srcs) == 0 {
+		log.Fatalf("bad args")
+	}
+
+	f, err := os.OpenFile(dst, os.O_WRONLY|os.O_APPEND, 0)
+	if err != nil {
+		log.Fatalf("error opening: %v", err)
+	}
+
+	for _, src := range srcs {
+		srcf, err := os.Open(src)
+		if err != nil {
+			f.Close()
+			log.Fatalf("error opening: %v", err)
+		}
+		_, copyErr := io.Copy(f, srcf)
+		srcf.Close()
+		if copyErr != nil {
+			f.Close()
+			log.Fatalf("error appending: %v", copyErr)
+		}
+	}
+	if err := f.Close(); err != nil {
+		log.Fatalf("error closing: %v", err)
+	}
+}
+
 func parsePattern(pat string) []string {
 	// assume the file exists if the pattern doesn't look like a glob
 	if fileutil.GlobEscape(pat) == pat {
@@ -279,7 +311,7 @@ func ensureAudioFile(path string) error {
 	}
 
 	var d []byte
-	switch ext := filepath.Ext(path); ext {
+	switch ext := strings.ToLower(filepath.Ext(path)); ext {
 	case ".flac":
 		d = emptyFLAC
 	case ".m4a":
