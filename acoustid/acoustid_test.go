@@ -202,6 +202,7 @@ func TestSubmitSingle(t *testing.T) {
 	}})
 	require.NoError(t, err)
 	require.Len(t, resp.Submissions, 1)
+	assert.Equal(t, 0, resp.Submissions[0].Index)
 	assert.Equal(t, int64(123456789), resp.Submissions[0].ID)
 	assert.Equal(t, "pending", resp.Submissions[0].Status)
 }
@@ -225,7 +226,7 @@ func TestSubmitBatch(t *testing.T) {
 		assert.Equal(t, "Track 2", r.Form.Get("track.1"))
 		assert.Empty(t, r.Form.Get("duration"))
 
-		_, _ = w.Write([]byte(`{"status":"ok","submissions":[{"index":0,"id":1,"status":"pending"},{"index":1,"id":2,"status":"pending"}]}`))
+		_, _ = w.Write([]byte(`{"status":"ok","submissions":[{"index":"0","id":1,"status":"pending"},{"index":"1","id":2,"status":"pending"}]}`))
 	}))
 	defer server.Close()
 

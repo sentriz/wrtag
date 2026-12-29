@@ -102,6 +102,38 @@ type SubmissionResult struct {
 	Status string `json:"status"`
 }
 
+// UnmarshalJSON accepts both numeric and string indices. AcoustID's /submit
+// response encodes index as a JSON string, even though it is a number.
+func (r *SubmissionResult) UnmarshalJSON(data []byte) error {
+	type plain SubmissionResult
+	aux := struct {
+		*plain
+		Index json.RawMessage `json:"index"`
+	}{plain: (*plain)(r)}
+	if err := json.Unmarshal(data, &aux); err != nil {
+		return err
+	}
+	if len(aux.Index) == 0 || string(aux.Index) == "null" {
+		r.Index = 0
+		return nil
+	}
+	var n int
+	if err := json.Unmarshal(aux.Index, &n); err == nil {
+		r.Index = n
+		return nil
+	}
+	var s string
+	if err := json.Unmarshal(aux.Index, &s); err != nil {
+		return fmt.Errorf("decode submission index: %w", err)
+	}
+	n, err := strconv.Atoi(s)
+	if err != nil {
+		return fmt.Errorf("decode submission index %q: %w", s, err)
+	}
+	r.Index = n
+	return nil
+}
+
 // Lookup looks up a fingerprint with the given duration and meta fields.
 func (c *Client) Lookup(ctx context.Context, fingerprint string, duration int, meta string) (*LookupResponse, error) {
 	if c.APIKey == "" {
