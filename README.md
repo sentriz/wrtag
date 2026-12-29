@@ -113,6 +113,8 @@ Enable `-from-filename`, `WRTAG_FROM_FILENAME=true`, or `from-filename true` to 
 
 Filename enrichment only runs when at least one track in the directory has no title. All files must match the same pattern, and a mixed directory is left untouched. When release-level tags (album, album artist, date, label, etc.) are present on some tracks but missing on others, the missing values are filled from the sibling tracks when all existing values for that field agree.
 
+Path-derived enrichment also runs independently of filenames. It recognises the default path layout `<AlbumArtist>/(<Year>) <Album>` (relative to the configured path-format root, or the last two directory components when the source directory is outside the root) and fills missing album, album artist, date, and (for non-various-artist, single-artist directories) track artist tags. For example, `/music/Traxman/(2013) Teklife, Volume 3 The Architek/01.21 Buddha Muzik.flac` fills album `Teklife, Volume 3 The Architek`, album artist `Traxman`, artist `Traxman`, and date `2013`. Album directories without a four-digit year still fill album and artist, but not date. Directories with a multi-artist album artist string (joined with `;`) or `Various Artists` only fill album artist, leaving per-track artists to filenames or existing tags.
+
 Supported filename patterns, most specific first:
 
 | Pattern | Example | Fills |

@@ -92,6 +92,90 @@ func enrichFromFilename(pathTags []PathTags) {
 	}
 }
 
+var releaseDirPattern = regexp.MustCompile(`^\((\d{1,4})\)\s+(.+)$`)
+
+// enrichFromPath fills missing release-level tags from the enclosing directory
+// layout. It recognises the layout produced by the default path format,
+// <AlbumArtist>/(<Year>) <Album>, relative to pathRoot when srcDir is inside
+// it, and falls back to the last two path components otherwise. Only missing
+// tags are filled and source files are never modified.
+func enrichFromPath(srcDir, pathRoot string, pathTags []PathTags) {
+	if len(pathTags) == 0 {
+		return
+	}
+
+	artistDir, albumDir, ok := releasePathDirs(srcDir, pathRoot)
+	if !ok {
+		return
+	}
+	matches := releaseDirPattern.FindStringSubmatch(albumDir)
+	if matches == nil {
+		return
+	}
+
+	year, album := matches[1], matches[2]
+
+	for i := range pathTags {
+		pt := &pathTags[i]
+		if pt.Tags == nil {
+			pt.Tags = map[string][]string{}
+		}
+
+		setMissingTag(pt, normtag.Album, album)
+		setMissingTag(pt, normtag.AlbumArtist, artistDir)
+		if !isVariousArtist(artistDir) && !strings.Contains(artistDir, ";") {
+			setMissingTag(pt, normtag.Artist, artistDir)
+		}
+		if len(year) == 4 {
+			setMissingTag(pt, normtag.Date, year)
+		}
+	}
+}
+
+func releasePathDirs(srcDir, pathRoot string) (artist, album string, ok bool) {
+	dir := filepath.Clean(srcDir)
+	var parts []string
+	if pathRoot != "" {
+		root := filepath.Clean(pathRoot)
+		if rel, err := filepath.Rel(root, dir); err == nil && rel != "." && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			parts = strings.Split(rel, string(filepath.Separator))
+		}
+	}
+	if len(parts) == 0 {
+		album = filepath.Base(dir)
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return "", "", false
+		}
+		artist = filepath.Base(parent)
+		if parent == filepath.Dir(parent) {
+			artist = ""
+		}
+		return artist, album, true
+	}
+	album = parts[len(parts)-1]
+	if len(parts) >= 2 {
+		artist = parts[len(parts)-2]
+	}
+	return artist, album, true
+}
+
+func setMissingTag(pt *PathTags, field, value string) {
+	if value == "" || normtag.Get(pt.Tags, field) != "" {
+		return
+	}
+	normtag.Set(pt.Tags, field, value)
+}
+
+func isVariousArtist(artist string) bool {
+	switch strings.ToLower(strings.TrimSpace(artist)) {
+	case "various artists", "v/a", "v_a", "va":
+		return true
+	default:
+		return false
+	}
+}
+
 func badTitle(title string) bool {
 	return title == ""
 }

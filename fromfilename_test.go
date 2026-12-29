@@ -380,3 +380,123 @@ func TestEnrichFromFilenameMultiDisc(t *testing.T) {
 	assert.Equal(t, "1", normtag.Get(pathTags[0].Tags, normtag.DiscNumber))
 	assert.Equal(t, "2", normtag.Get(pathTags[1].Tags, normtag.DiscNumber))
 }
+
+func makePathRelease(srcDir string, fileNames ...string) []PathTags {
+	pathTags := make([]PathTags, 0, len(fileNames))
+	for _, name := range fileNames {
+		pathTags = append(pathTags, PathTags{
+			Path: srcDir + "/" + name,
+			Tags: map[string][]string{},
+		})
+	}
+	return pathTags
+}
+
+func assertPathTags(t *testing.T, pathTags []PathTags, wantAlbum, wantAlbumArtist, wantArtist, wantDate string) {
+	t.Helper()
+	for i, pt := range pathTags {
+		assert.Equal(t, wantAlbum, normtag.Get(pt.Tags, normtag.Album), "track %d album", i)
+		assert.Equal(t, wantAlbumArtist, normtag.Get(pt.Tags, normtag.AlbumArtist), "track %d album artist", i)
+		assert.Equal(t, wantArtist, normtag.Get(pt.Tags, normtag.Artist), "track %d artist", i)
+		assert.Equal(t, wantDate, normtag.Get(pt.Tags, normtag.Date), "track %d date", i)
+	}
+}
+
+func TestEnrichFromPathStandardLayout(t *testing.T) {
+	t.Parallel()
+
+	srcDir := "/music/Traxman/(2013) Teklife, Volume 3 The Architek"
+	pathTags := makePathRelease(srcDir, "01.21 Buddha Muzik.flac", "02.21 Electric Funk.flac")
+
+	enrichFromPath(srcDir, "/music", pathTags)
+	assertPathTags(t, pathTags, "Teklife, Volume 3 The Architek", "Traxman", "Traxman", "2013")
+}
+
+func TestEnrichFromPathOutsideRoot(t *testing.T) {
+	t.Parallel()
+
+	srcDir := "/incoming/Ticklish/(2015) Ticklish Reboots Vol. 3"
+	pathTags := makePathRelease(srcDir, "01 Track.flac", "02 Track.flac")
+
+	enrichFromPath(srcDir, "/music", pathTags)
+	assertPathTags(t, pathTags, "Ticklish Reboots Vol. 3", "Ticklish", "Ticklish", "2015")
+}
+
+func TestEnrichFromPathMultiDiscUsesReleaseDir(t *testing.T) {
+	t.Parallel()
+
+	srcDir := "/music/Vangelis Katsoulis/(1990) Whispers Of Immorality"
+	pathTags := makePathRelease(srcDir, "disc 1/01 Track.flac", "disc 2/01 Track.flac")
+
+	enrichFromPath(srcDir, "/music", pathTags)
+	assertPathTags(t, pathTags, "Whispers Of Immorality", "Vangelis Katsoulis", "Vangelis Katsoulis", "1990")
+}
+
+func TestEnrichFromPathOnlyFillsMissingTags(t *testing.T) {
+	t.Parallel()
+
+	srcDir := "/music/Traxman/(2013) Teklife, Volume 3 The Architek"
+	pathTags := makePathRelease(srcDir, "01 Track.flac")
+	normtag.Set(pathTags[0].Tags, normtag.Album, "Existing Album")
+	normtag.Set(pathTags[0].Tags, normtag.AlbumArtist, "Existing Album Artist")
+	normtag.Set(pathTags[0].Tags, normtag.Artist, "Existing Artist")
+	normtag.Set(pathTags[0].Tags, normtag.Date, "2014-01-01")
+
+	enrichFromPath(srcDir, "/music", pathTags)
+	assertPathTags(t, pathTags, "Existing Album", "Existing Album Artist", "Existing Artist", "2014-01-01")
+}
+
+func TestEnrichFromPathSkipsTrackArtistForVariousArtists(t *testing.T) {
+	t.Parallel()
+
+	for _, artistDir := range []string{"Various Artists", "Cajmere; Dajae"} {
+		t.Run(artistDir, func(t *testing.T) {
+			t.Parallel()
+
+			srcDir := "/music/" + artistDir + "/(2018) Compilation"
+			pathTags := makePathRelease(srcDir, "01 Track.flac")
+
+			enrichFromPath(srcDir, "/music", pathTags)
+			assertPathTags(t, pathTags, "Compilation", artistDir, "", "2018")
+		})
+	}
+}
+
+func TestEnrichFromPathNonStandardYear(t *testing.T) {
+	t.Parallel()
+
+	srcDir := "/music/DJ Rashad/(1) Ghetto City EP"
+	pathTags := makePathRelease(srcDir, "01 Track.flac")
+
+	enrichFromPath(srcDir, "/music", pathTags)
+	assertPathTags(t, pathTags, "Ghetto City EP", "DJ Rashad", "DJ Rashad", "")
+}
+
+func TestEnrichFromPathIgnoresUnrecognisedLayout(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name   string
+		srcDir string
+		root   string
+	}{
+		{
+			name:   "plain directory",
+			srcDir: "/music/Some Folder",
+			root:   "/music",
+		},
+		{
+			name:   "path root itself",
+			srcDir: "/music",
+			root:   "/music",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			pathTags := makePathRelease(tc.srcDir, "01 Track.flac")
+			enrichFromPath(tc.srcDir, tc.root, pathTags)
+			assertPathTags(t, pathTags, "", "", "", "")
+		})
+	}
+}
