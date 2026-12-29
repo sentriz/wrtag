@@ -100,6 +100,17 @@ func TestEnrichFromFilenamePatterns(t *testing.T) {
 			},
 		},
 		{
+			name: "track total title with dash",
+			files: []string{
+				"01.07 Apocalypse des animaux - generique.flac",
+				"02.07 La petite fille de la mer.flac",
+			},
+			want: []wantTrack{
+				{title: "Apocalypse des animaux - generique", track: "1"},
+				{title: "La petite fille de la mer", track: "2"},
+			},
+		},
+		{
 			name: "artist title",
 			files: []string{
 				"The Artist - Song One.flac",
@@ -319,6 +330,36 @@ func TestReleaseSearchTagsFromPartiallyTaggedTracks(t *testing.T) {
 	assert.Equal(t, "Album", normtag.Get(got, normtag.Album))
 	assert.Equal(t, "Artist", normtag.Get(got, normtag.Artist))
 	assert.Equal(t, "2013-05-01", normtag.Get(got, normtag.Date))
+}
+
+func TestPropagateUniformReleaseTags(t *testing.T) {
+	t.Parallel()
+
+	pathTags := makeRelease(
+		"01.07 Apocalypse des animaux - generique.flac",
+		"02.07 La petite fille de la mer.flac",
+		"03.07 Le Singe bleu.flac",
+	)
+	normtag.Set(pathTags[1].Tags, normtag.Title, "La petite fille de la mer")
+	normtag.Set(pathTags[1].Tags, normtag.TrackNumber, "2")
+	normtag.Set(pathTags[1].Tags, normtag.Album, "Album")
+	normtag.Set(pathTags[1].Tags, normtag.AlbumArtist, "Artist")
+	normtag.Set(pathTags[1].Tags, normtag.Artist, "Artist")
+	normtag.Set(pathTags[1].Tags, normtag.Date, "1973")
+
+	enrichFromFilename(pathTags)
+	propagateReleaseTags(pathTags)
+
+	assertTracks(t, pathTags, []wantTrack{
+		{title: "Apocalypse des animaux - generique", artist: "Artist", track: "1"},
+		{title: "La petite fille de la mer", artist: "Artist", track: "2"},
+		{title: "Le Singe bleu", artist: "Artist", track: "3"},
+	})
+	for _, pt := range pathTags {
+		assert.Equal(t, "Album", normtag.Get(pt.Tags, normtag.Album))
+		assert.Equal(t, "Artist", normtag.Get(pt.Tags, normtag.AlbumArtist))
+		assert.Equal(t, "1973", normtag.Get(pt.Tags, normtag.Date))
+	}
 }
 
 func TestEnrichFromFilenameMultiDisc(t *testing.T) {

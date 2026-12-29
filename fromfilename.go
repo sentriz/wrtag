@@ -169,6 +169,67 @@ func applyFilenameMatches(pathTags []PathTags, matches []map[string]string) (has
 	return hasName, true
 }
 
+// propagateReleaseTags fills missing release-level tag fields from sibling
+// tracks when all tracks that already have the field agree on its value. This
+// handles releases where only some files carry album/artist/date metadata.
+func propagateReleaseTags(pathTags []PathTags) {
+	if len(pathTags) < 2 {
+		return
+	}
+
+	fields := []string{
+		normtag.MusicBrainzReleaseID,
+		normtag.MusicBrainzReleaseGroupID,
+		normtag.MusicBrainzAlbumArtistID,
+		normtag.MusicBrainzAlbumComment,
+		normtag.Album,
+		normtag.AlbumArtist,
+		normtag.AlbumArtists,
+		normtag.AlbumArtistCredit,
+		normtag.AlbumArtistsCredit,
+		normtag.Date,
+		normtag.OriginalDate,
+		normtag.MediaFormat,
+		normtag.Label,
+		normtag.CatalogueNum,
+		normtag.Barcode,
+		normtag.Compilation,
+		normtag.ReleaseType,
+		normtag.Artist,
+		normtag.ArtistCredit,
+	}
+	for _, field := range fields {
+		var value []string
+		uniform := true
+		for _, pt := range pathTags {
+			values := normtag.Values(pt.Tags, field)
+			if len(values) == 0 || values[0] == "" {
+				continue
+			}
+			if value == nil {
+				value = values
+				continue
+			}
+			if !slices.Equal(value, values) {
+				uniform = false
+				break
+			}
+		}
+		if !uniform || len(value) == 0 {
+			continue
+		}
+		for i := range pathTags {
+			if normtag.Get(pathTags[i].Tags, field) != "" {
+				continue
+			}
+			if pathTags[i].Tags == nil {
+				pathTags[i].Tags = map[string][]string{}
+			}
+			normtag.Set(pathTags[i].Tags, field, value...)
+		}
+	}
+}
+
 func equalFilenameField(matches []map[string]string, field string) bool {
 	for _, m := range matches[1:] {
 		if m[field] != matches[0][field] {
