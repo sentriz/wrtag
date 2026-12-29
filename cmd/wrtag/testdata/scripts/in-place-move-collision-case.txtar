@@ -1,0 +1,40 @@
+env WRTAG_PATH_FORMAT='albums/{{ .Release.Title | safepath }}/{{ .Track.Position }}{{ .Ext }}'
+env WRTAG_COVER_UPGRADE=never
+
+# Uppercase source extensions differ from the lowercased destination paths.
+# On case-insensitive filesystems these are the same files and must still be
+# staged before moving.
+exec tag write 'albums/Kat Moda/1.FLAC' tracknumber 3 , title 'The Bells (Festival mix)' , comment 'source-1'
+exec tag write 'albums/Kat Moda/2.FLAC' tracknumber 1 , title 'Alarms' , comment 'source-2'
+exec tag write 'albums/Kat Moda/3.FLAC' tracknumber 2 , title 'The Bells' , comment 'source-3'
+exec tag write 'albums/Kat Moda/*.FLAC' musicbrainz_albumid 'e47d04a4-7460-427d-a731-cc82386d85f1'
+
+exec append 'albums/Kat Moda/1.FLAC' payload-case-1
+exec append 'albums/Kat Moda/2.FLAC' payload-case-2
+exec append 'albums/Kat Moda/3.FLAC' payload-case-3
+
+exec wrtag move -yes 'albums/Kat Moda/'
+
+exec find albums/
+cmp stdout exp-layout
+
+exec tag check 'albums/Kat Moda/1.flac' comment 'source-2' , title 'Alarms'
+exec tag check 'albums/Kat Moda/2.flac' comment 'source-3' , title 'The Bells'
+exec tag check 'albums/Kat Moda/3.flac' comment 'source-1' , title 'The Bells (Festival mix)'
+
+exec grep 'payload-case-2' 'albums/Kat Moda/1.flac'
+exec grep 'payload-case-3' 'albums/Kat Moda/2.flac'
+exec grep 'payload-case-1' 'albums/Kat Moda/3.flac'
+
+-- exp-layout --
+albums
+albums/Kat Moda
+albums/Kat Moda/1.flac
+albums/Kat Moda/2.flac
+albums/Kat Moda/3.flac
+-- payload-case-1 --
+payload-case-1
+-- payload-case-2 --
+payload-case-2
+-- payload-case-3 --
+payload-case-3

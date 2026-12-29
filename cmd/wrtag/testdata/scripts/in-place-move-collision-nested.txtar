@@ -1,0 +1,42 @@
+env WRTAG_PATH_FORMAT='albums/{{ .Release.Title | safepath }}/disc 1/{{ .Track.Position }}{{ .Ext }}'
+env WRTAG_COVER_UPGRADE=never
+
+# Sources live in nested disc directories. The move swaps 1.flac and 2.flac in
+# disc 1 (staged temp files in a subdirectory) and moves disc 2/3.flac into
+# disc 1 across directories.
+exec tag write 'albums/Kat Moda/disc 1/1.flac' tracknumber 2 , title 'The Bells' , comment 'nested-1'
+exec tag write 'albums/Kat Moda/disc 1/2.flac' tracknumber 1 , title 'Alarms' , comment 'nested-2'
+exec tag write 'albums/Kat Moda/disc 2/3.flac' tracknumber 3 , title 'The Bells (Festival mix)' , comment 'nested-3'
+exec tag write 'albums/Kat Moda/*/*.flac' musicbrainz_albumid 'e47d04a4-7460-427d-a731-cc82386d85f1'
+
+exec append 'albums/Kat Moda/disc 1/1.flac' payload-nested-1
+exec append 'albums/Kat Moda/disc 1/2.flac' payload-nested-2
+exec append 'albums/Kat Moda/disc 2/3.flac' payload-nested-3
+
+exec wrtag move -yes 'albums/Kat Moda/'
+
+exec find albums/
+cmp stdout exp-layout
+
+exec tag check 'albums/Kat Moda/disc 1/1.flac' comment 'nested-2' , title 'Alarms'
+exec tag check 'albums/Kat Moda/disc 1/2.flac' comment 'nested-1' , title 'The Bells'
+exec tag check 'albums/Kat Moda/disc 1/3.flac' comment 'nested-3' , title 'The Bells (Festival mix)'
+
+exec grep 'payload-nested-2' 'albums/Kat Moda/disc 1/1.flac'
+exec grep 'payload-nested-1' 'albums/Kat Moda/disc 1/2.flac'
+exec grep 'payload-nested-3' 'albums/Kat Moda/disc 1/3.flac'
+
+-- exp-layout --
+albums
+albums/Kat Moda
+albums/Kat Moda/disc 1
+albums/Kat Moda/disc 1/1.flac
+albums/Kat Moda/disc 1/2.flac
+albums/Kat Moda/disc 1/3.flac
+albums/Kat Moda/disc 2
+-- payload-nested-1 --
+payload-nested-1
+-- payload-nested-2 --
+payload-nested-2
+-- payload-nested-3 --
+payload-nested-3

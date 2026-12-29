@@ -7,6 +7,8 @@ package wrtag
 import (
 	"cmp"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -45,6 +47,7 @@ var (
 	ErrNoTracks           = errors.New("no tracks in dir")
 	ErrNotSortable        = errors.New("tracks in dir can't be sorted")
 	ErrSelfCopy           = errors.New("can't copy self to self")
+	ErrCopyOverlapsSource = errors.New("can't copy over source files in place")
 	ErrDuplicateDestPath  = errors.New("tracks have the same destination path")
 )
 
@@ -235,6 +238,10 @@ func ProcessDir(
 		}
 	}
 
+	if err := guardInPlaceCopy(op, pathTags, destPaths); err != nil {
+		return nil, err
+	}
+
 	var coverTmp string
 	if cfg.CoverUpgrade != CoverUpgradeNever && (cover == "" || cfg.CoverUpgrade == CoverUpgradeAlways) {
 		if !op.CanModifyDest() {
@@ -256,14 +263,33 @@ func ProcessDir(
 		srcDir,
 		destDir,
 	)
+	released := false
+	defer func() {
+		if !released {
+			unlock()
+		}
+	}()
 
 	dc := NewDirContext()
+
+	moveSources := make([]string, len(pathTags))
+	for i := range pathTags {
+		moveSources[i] = pathTags[i].Path
+	}
+	if isRealMove(op) {
+		var cleanup func()
+		moveSources, cleanup, err = stageCollidingMoves(ctx, op, dc, pathTags, destPaths, cfg.FileMode)
+		if err != nil {
+			return nil, fmt.Errorf("stage moves: %w", err)
+		}
+		defer cleanup()
+	}
 
 	// move/copy and tag
 	for i := range pathTags {
 		pt, rt, destPath := pathTags[i], releaseTracks[i], destPaths[i]
 
-		if err := op.ProcessPath(ctx, dc, pt.Path, destPath, cfg.FileMode); err != nil {
+		if err := op.ProcessPath(ctx, dc, moveSources[i], destPath, cfg.FileMode); err != nil {
 			return nil, fmt.Errorf("process path %q: %w", filepath.Base(pt.Path), err)
 		}
 
@@ -337,6 +363,7 @@ func ProcessDir(
 	}
 
 	unlock()
+	released = true
 
 	if srcDir != destDir {
 		if err := op.PostSource(ctx, dc, cfg.PathFormat.Root(), srcDir); err != nil {
@@ -396,6 +423,148 @@ type PathTags struct {
 
 	// Tags contains the audio file's metadata tags
 	Tags map[string][]string
+}
+
+func isRealMove(op FileSystemOperation) bool {
+	switch m := op.(type) {
+	case Move:
+		return !m.dryRun
+	case *Move:
+		return m != nil && !m.dryRun
+	default:
+		return false
+	}
+}
+
+func isCopyLike(op FileSystemOperation) bool {
+	switch m := op.(type) {
+	case Copy:
+		return true
+	case *Copy:
+		return m != nil
+	case Reflink:
+		return true
+	case *Reflink:
+		return m != nil
+	default:
+		return false
+	}
+}
+
+func collisionPathKey(path string) string {
+	return strings.ToLower(filepath.Clean(path))
+}
+
+// guardInPlaceCopy rejects Copy and Reflink operations when a destination path
+// is also a source path. Unlike Move, these operations cannot safely stage
+// sources to temporary paths without changing their source-preserving
+// semantics, so overlapping in-place copies would overwrite unprocessed
+// source files.
+func guardInPlaceCopy(op FileSystemOperation, pathTags []PathTags, destPaths []string) error {
+	if !isCopyLike(op) {
+		return nil
+	}
+	destSet := make(map[string]struct{}, len(destPaths))
+	for _, dest := range destPaths {
+		destSet[collisionPathKey(dest)] = struct{}{}
+	}
+	for i, pt := range pathTags {
+		src := filepath.Clean(pt.Path)
+		if _, collision := destSet[collisionPathKey(src)]; !collision {
+			continue
+		}
+		if src == filepath.Clean(destPaths[i]) {
+			return fmt.Errorf("%w: %q", ErrSelfCopy, src)
+		}
+		return fmt.Errorf("%w: %q", ErrCopyOverlapsSource, src)
+	}
+	return nil
+}
+
+// stageCollidingMoves moves source files that are also destination paths of
+// other tracks to unique temporary names before ProcessDir starts moving. A
+// sequential in-place move (move on an existing library directory) can
+// otherwise rename one track over another track that has not been moved yet,
+// losing audio and tagging the wrong song. The returned cleanup restores any
+// still-staged source files that are not again present at their original paths,
+// and logs the ones that cannot be restored.
+func stageCollidingMoves(
+	ctx context.Context, op FileSystemOperation, dc DirContext,
+	pathTags []PathTags, destPaths []string, mode os.FileMode,
+) (sources []string, cleanup func(), err error) {
+	sources = make([]string, len(pathTags))
+	for i := range pathTags {
+		sources[i] = pathTags[i].Path
+	}
+	destSet := make(map[string]struct{}, len(destPaths))
+	for _, dest := range destPaths {
+		destSet[collisionPathKey(dest)] = struct{}{}
+	}
+
+	var staged []struct{ src, tmp string }
+	cleanup = func() {
+		for i := len(staged) - 1; i >= 0; i-- {
+			s := staged[i]
+			if _, err := os.Lstat(s.tmp); err != nil {
+				if !errors.Is(err, os.ErrNotExist) {
+					slog.WarnContext(ctx, "stat staged move", "path", s.tmp, "err", err)
+				}
+				continue
+			}
+			if _, err := os.Lstat(s.src); err == nil {
+				slog.WarnContext(ctx, "stranded staged move file", "path", s.tmp, "original_path", s.src)
+				continue
+			} else if !errors.Is(err, os.ErrNotExist) {
+				slog.WarnContext(ctx, "stat staged move original path", "path", s.src, "err", err)
+				slog.WarnContext(ctx, "stranded staged move file", "path", s.tmp, "original_path", s.src)
+				continue
+			}
+			if err := os.Rename(s.tmp, s.src); err != nil {
+				slog.WarnContext(ctx, "restore staged move", "from", s.tmp, "to", s.src, "err", err)
+			}
+		}
+	}
+
+	for i, pt := range pathTags {
+		src := filepath.Clean(pt.Path)
+		dest := filepath.Clean(destPaths[i])
+		if src == dest {
+			continue
+		}
+		if _, collision := destSet[collisionPathKey(src)]; !collision {
+			continue
+		}
+
+		tmp, err := uniqueMoveTempPath(filepath.Dir(src))
+		if err != nil {
+			cleanup()
+			return nil, nil, err
+		}
+		staged = append(staged, struct{ src, tmp string }{src, tmp})
+		if err := op.ProcessPath(ctx, dc, src, tmp, mode); err != nil {
+			cleanup()
+			return nil, nil, fmt.Errorf("stage %q: %w", filepath.Base(src), err)
+		}
+		sources[i] = tmp
+	}
+	return sources, cleanup, nil
+}
+
+func uniqueMoveTempPath(dir string) (string, error) {
+	var buf [8]byte
+	if _, err := rand.Read(buf[:]); err != nil {
+		return "", fmt.Errorf("temp path random: %w", err)
+	}
+	for range 1000 {
+		name := filepath.Join(dir, ".wrtag-move-"+hex.EncodeToString(buf[:]))
+		if _, err := os.Lstat(name); errors.Is(err, os.ErrNotExist) {
+			return name, nil
+		}
+		if _, err := rand.Read(buf[:]); err != nil {
+			return "", fmt.Errorf("temp path random: %w", err)
+		}
+	}
+	return "", fmt.Errorf("couldn't find unique temp path in %q", dir)
 }
 
 // ReadReleaseDir reads a directory containing music files and extracts tags from each file.
@@ -1330,10 +1499,7 @@ func extendQueryWithOriginFile(ctx context.Context, q *musicbrainz.ReleaseQuery,
 var trlock = treelock.NewTreeLock()
 
 func lockPaths(paths ...string) func() {
-	for i := range paths {
-		paths[i] = filepath.Clean(paths[i])
-	}
-	paths = slices.Compact(paths)
+	paths = lockPathRoots(paths)
 
 	keys := make([][]string, 0, len(paths))
 	for _, path := range paths {
@@ -1345,4 +1511,46 @@ func lockPaths(paths ...string) func() {
 	return func() {
 		trlock.UnlockMany(keys...)
 	}
+}
+
+// lockPathRoots reduces paths to non-overlapping ancestor roots. TreeLock
+// deadlocks when asked to lock overlapping parent and child paths, and locking
+// an ancestor already covers all of its descendants.
+func lockPathRoots(paths []string) []string {
+	cleaned := make([]string, 0, len(paths))
+	for _, path := range paths {
+		path = filepath.Clean(path)
+		if !slices.Contains(cleaned, path) {
+			cleaned = append(cleaned, path)
+		}
+	}
+	slices.SortFunc(cleaned, func(a, b string) int {
+		return cmp.Or(
+			cmp.Compare(strings.Count(a, string(filepath.Separator)), strings.Count(b, string(filepath.Separator))),
+			cmp.Compare(a, b),
+		)
+	})
+
+	roots := make([]string, 0, len(cleaned))
+	for _, path := range cleaned {
+		covered := false
+		for _, root := range roots {
+			if lockPathContains(root, path) {
+				covered = true
+				break
+			}
+		}
+		if !covered {
+			roots = append(roots, path)
+		}
+	}
+	return roots
+}
+
+func lockPathContains(base, path string) bool {
+	rel, err := filepath.Rel(base, path)
+	if err != nil {
+		return false
+	}
+	return rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
