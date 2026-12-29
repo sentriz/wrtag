@@ -7,6 +7,8 @@ package wrtag
 import (
 	"cmp"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -259,11 +261,22 @@ func ProcessDir(
 
 	dc := NewDirContext()
 
+	moveSources := make([]string, len(pathTags))
+	for i := range pathTags {
+		moveSources[i] = pathTags[i].Path
+	}
+	if isRealMove(op) {
+		moveSources, err = stageCollidingMoves(ctx, op, dc, pathTags, destPaths, cfg.FileMode)
+		if err != nil {
+			return nil, fmt.Errorf("stage moves: %w", err)
+		}
+	}
+
 	// move/copy and tag
 	for i := range pathTags {
 		pt, rt, destPath := pathTags[i], releaseTracks[i], destPaths[i]
 
-		if err := op.ProcessPath(ctx, dc, pt.Path, destPath, cfg.FileMode); err != nil {
+		if err := op.ProcessPath(ctx, dc, moveSources[i], destPath, cfg.FileMode); err != nil {
 			return nil, fmt.Errorf("process path %q: %w", filepath.Base(pt.Path), err)
 		}
 
@@ -396,6 +409,88 @@ type PathTags struct {
 
 	// Tags contains the audio file's metadata tags
 	Tags map[string][]string
+}
+
+func isRealMove(op FileSystemOperation) bool {
+	switch m := op.(type) {
+	case Move:
+		return !m.dryRun
+	case *Move:
+		return m != nil && !m.dryRun
+	default:
+		return false
+	}
+}
+
+// stageCollidingMoves moves source files that are also destination paths of
+// other tracks to unique temporary names before ProcessDir starts moving. A
+// sequential in-place move (move on an existing library directory) can
+// otherwise rename one track over another track that has not been moved yet,
+// losing audio and tagging the wrong song.
+func stageCollidingMoves(
+	ctx context.Context, op FileSystemOperation, dc DirContext,
+	pathTags []PathTags, destPaths []string, mode os.FileMode,
+) ([]string, error) {
+	sources := make([]string, len(pathTags))
+	for i := range pathTags {
+		sources[i] = pathTags[i].Path
+	}
+	destSet := make(map[string]struct{}, len(destPaths))
+	for _, dest := range destPaths {
+		destSet[filepath.Clean(dest)] = struct{}{}
+	}
+
+	var staged []struct{ src, tmp string }
+	restore := func() {
+		for _, s := range staged {
+			if _, err := os.Stat(s.tmp); err == nil {
+				if err := os.Rename(s.tmp, s.src); err != nil {
+					slog.WarnContext(ctx, "restore staged move", "from", s.tmp, "to", s.src, "err", err)
+				}
+			}
+		}
+	}
+
+	for i, pt := range pathTags {
+		src := filepath.Clean(pt.Path)
+		dest := filepath.Clean(destPaths[i])
+		if src == dest {
+			continue
+		}
+		if _, collision := destSet[src]; !collision {
+			continue
+		}
+
+		tmp, err := uniqueMoveTempPath(filepath.Dir(src))
+		if err != nil {
+			restore()
+			return nil, err
+		}
+		if err := op.ProcessPath(ctx, dc, src, tmp, mode); err != nil {
+			restore()
+			return nil, fmt.Errorf("stage %q: %w", filepath.Base(src), err)
+		}
+		staged = append(staged, struct{ src, tmp string }{src, tmp})
+		sources[i] = tmp
+	}
+	return sources, nil
+}
+
+func uniqueMoveTempPath(dir string) (string, error) {
+	var buf [8]byte
+	if _, err := rand.Read(buf[:]); err != nil {
+		return "", fmt.Errorf("temp path random: %w", err)
+	}
+	for range 1000 {
+		name := filepath.Join(dir, ".wrtag-move-"+hex.EncodeToString(buf[:]))
+		if _, err := os.Lstat(name); errors.Is(err, os.ErrNotExist) {
+			return name, nil
+		}
+		if _, err := rand.Read(buf[:]); err != nil {
+			return "", fmt.Errorf("temp path random: %w", err)
+		}
+	}
+	return "", fmt.Errorf("couldn't find unique temp path in %q", dir)
 }
 
 // ReadReleaseDir reads a directory containing music files and extracts tags from each file.
