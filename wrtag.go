@@ -116,6 +116,20 @@ func sortReleaseDir(pathTags []PathTags) {
 	})
 }
 
+// sortReleaseDirWithFilenameTracks orders tracks using filename-derived
+// track numbers for each directory, so stale track-number tags can't pair a
+// file with the wrong release track.
+func sortReleaseDirWithFilenameTracks(pathTags []PathTags, filenameTracks map[string]string) {
+	slices.SortFunc(pathTags, func(a, b PathTags) int {
+		return cmp.Or(
+			natcmp.Compare(normtag.Get(a.Tags, normtag.DiscNumber), normtag.Get(b.Tags, normtag.DiscNumber)),
+			natcmp.Compare(filepath.Dir(a.Path), filepath.Dir(b.Path)),
+			natcmp.Compare(filenameTracks[a.Path], filenameTracks[b.Path]),
+			natcmp.Compare(a.Path, b.Path),
+		)
+	})
+}
+
 // ProcessDir processes a music directory by looking up metadata on MusicBrainz and
 // either moving, copying, or reflinking the files to a new location with proper tags.
 // It returns a SearchResult containing information about the match and operation.
@@ -154,7 +168,11 @@ func ProcessDir(
 		enrichFromFilename(pathTags)
 		propagateReleaseTags(pathTags)
 		enrichFromPath(srcDir, cfg.PathFormat.Root(), pathTags)
-		sortReleaseDir(pathTags)
+		if filenameTracks, ok := filenameTrackNumbers(pathTags); ok {
+			sortReleaseDirWithFilenameTracks(pathTags, filenameTracks)
+		} else {
+			sortReleaseDir(pathTags)
+		}
 	}
 
 	searchTags := releaseSearchTags(pathTags)

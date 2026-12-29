@@ -92,6 +92,56 @@ func enrichFromFilename(pathTags []PathTags) {
 	}
 }
 
+// filenameTrackNumbers extracts a consistent track number from filenames when
+// one numbered pattern matches every track. Track numbers must be unique
+// within each directory (multi-disc dirs may repeat numbers in separate dirs).
+// It returns false when filenames have no unambiguous numbered pattern.
+func filenameTrackNumbers(pathTags []PathTags) (map[string]string, bool) {
+	if len(pathTags) == 0 {
+		return nil, false
+	}
+	names := make([]string, len(pathTags))
+	for i, pt := range pathTags {
+		base := filepath.Base(pt.Path)
+		names[i] = strings.TrimSuffix(base, filepath.Ext(base))
+	}
+
+	for _, pattern := range fromFilenamePatterns {
+		if !slices.Contains(pattern.SubexpNames(), "track") {
+			continue
+		}
+		matches := filenameMatches(pattern, names)
+		if matches == nil {
+			continue
+		}
+		tracks := make(map[string]string, len(pathTags))
+		seen := map[string]map[string]struct{}{}
+		valid := true
+		for i, m := range matches {
+			n, err := strconv.Atoi(m["track"])
+			if err != nil || n <= 0 || n > 999 {
+				valid = false
+				break
+			}
+			num := strconv.Itoa(n)
+			dir := filepath.Dir(pathTags[i].Path)
+			if seen[dir] == nil {
+				seen[dir] = map[string]struct{}{}
+			}
+			if _, dup := seen[dir][num]; dup {
+				valid = false
+				break
+			}
+			seen[dir][num] = struct{}{}
+			tracks[pathTags[i].Path] = num
+		}
+		if valid {
+			return tracks, true
+		}
+	}
+	return nil, false
+}
+
 var releaseDirPattern = regexp.MustCompile(`^\((\d{1,4})\)\s+(.+)$`)
 
 // enrichFromPath fills missing release-level tags from the enclosing directory

@@ -207,6 +207,27 @@ func TestEnrichFromFilenamePatterns(t *testing.T) {
 	}
 }
 
+func TestFilenameTrackNumbers(t *testing.T) {
+	t.Parallel()
+
+	pathTags := makeRelease(
+		"04.07 Apocalypse des animaux - generique.flac",
+		"05.07 La petite fille de la mer.flac",
+	)
+	tracks, ok := filenameTrackNumbers(pathTags)
+	require.True(t, ok)
+	assert.Equal(t, "4", tracks[pathTags[0].Path])
+	assert.Equal(t, "5", tracks[pathTags[1].Path])
+
+	pathTags = makeRelease("Song One.flac", "Song Two.flac")
+	_, ok = filenameTrackNumbers(pathTags)
+	assert.False(t, ok)
+
+	pathTags = makeRelease("01 - Duplicate.flac", "01 - Duplicate too.flac")
+	_, ok = filenameTrackNumbers(pathTags)
+	assert.False(t, ok)
+}
+
 func TestEnrichFromFilenameTrackArtistTitleTrailingTagIgnored(t *testing.T) {
 	t.Parallel()
 
