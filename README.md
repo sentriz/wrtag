@@ -119,6 +119,8 @@ Supported filename patterns, most specific first:
 | ------- | ------- | ----- |
 | `NN - Artist - Title [- Tag]` | `01 - Jeff Mills - Alarms.flac` | track, artist, title |
 | `NN Artist - Title [- Tag]` | `01 Jeff Mills - Alarms.flac` | track, artist, title |
+| `NN.Total Artist - Title [- Tag]` | `01.21 Jeff Mills - Alarms.flac` | track, artist, title |
+| `NN.Total Title` | `01.21 Alarms.flac` | track, title |
 | `NN - Title` / `NN. Title` / `NN_Title` | `01 - Alarms.flac` | track, title |
 | `Artist - Title [- Tag]` | `Jeff Mills - Alarms.flac` | artist, title |
 | `Title by Artist` | `Alarms by Jeff Mills.flac` | title, artist |
@@ -129,6 +131,7 @@ Limitations and ambiguity:
 
 - A single `A - B` filename has no way to tell whether it is `Artist - Title` or `Title - Artist`, so it is treated as `Artist - Title`. Swapped detection only works across multiple files where the artist or title field is constant (for example `Song One - The Artist.flac` and `Song Two - The Artist.flac` are recognised as swapped).
 - A trailing ` - Tag` (for example `- live`) is ignored and does not set any tag.
+- `NN.Total` matches wrtag's `path-format` track position/track count shape.
 - Numbers inside filenames are only used as track numbers when the filename matches one of the numbered patterns; album, disc, and other fields are never guessed.
 - If every file already has a title, enrichment is skipped entirely even if artist or track numbers are missing.
 

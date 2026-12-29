@@ -21,6 +21,10 @@ var fromFilenamePatterns = []*regexp.Regexp{
 	regexp.MustCompile(`(?i)^(?P<track>\d+)\.?\s*-\s*(?P<artist>.+?)\s*-\s*(?P<title>.+?)(\s*-\s*(?P<tag>.*))?$`),
 	// track artist - title [- tag]
 	regexp.MustCompile(`(?i)^(?P<track>\d+)\.?\s+(?P<artist>.+?)\s+-\s+(?P<title>.+?)(\s+-\s+(?P<tag>.*))?$`),
+	// track.total artist - title [- tag]
+	regexp.MustCompile(`(?i)^(?P<track>\d+)\.\d+\s+(?P<artist>.+?)\s+-\s+(?P<title>.+?)(?:\s+-\s+(?P<tag>.*))?$`),
+	// track.total title
+	regexp.MustCompile(`(?i)^(?P<track>\d+)\.\d+\s+(?P<title>.+)$`),
 	// track title
 	regexp.MustCompile(`(?i)^(?P<track>\d+)\.?[\s_-]+(?P<title>.+)$`),
 	// artist - title [- tag]
@@ -126,13 +130,14 @@ func applyFilenameMatches(pathTags []PathTags, matches []map[string]string) (has
 	var artistValue, titleField string
 	switch {
 	case hasArtist && hasTitle:
-		if equalFilenameField(matches, "artist") {
+		switch {
+		case equalFilenameField(matches, "artist"):
 			artistValue = artist
 			titleField = "title"
-		} else if equalFilenameField(matches, "title") {
+		case equalFilenameField(matches, "title"):
 			artistValue = title
 			titleField = "artist"
-		} else {
+		default:
 			return false, false
 		}
 		hasName = true

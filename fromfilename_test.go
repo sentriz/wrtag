@@ -78,6 +78,28 @@ func TestEnrichFromFilenamePatterns(t *testing.T) {
 			},
 		},
 		{
+			name: "track total title",
+			files: []string{
+				"01.21 Buddha Muzik.flac",
+				"02.21 Electric Funk.flac",
+			},
+			want: []wantTrack{
+				{title: "Buddha Muzik", track: "1"},
+				{title: "Electric Funk", track: "2"},
+			},
+		},
+		{
+			name: "track total artist title",
+			files: []string{
+				"01.21 The Artist - Song One.flac",
+				"02.21 The Artist - Song Two.flac",
+			},
+			want: []wantTrack{
+				{title: "Song One", artist: "The Artist", track: "1"},
+				{title: "Song Two", artist: "The Artist", track: "2"},
+			},
+		},
+		{
 			name: "artist title",
 			files: []string{
 				"The Artist - Song One.flac",
@@ -283,6 +305,20 @@ func TestEnrichFromFilenameSkipsWhenNoMissingTitles(t *testing.T) {
 	assert.Empty(t, normtag.Get(pathTags[0].Tags, normtag.TrackNumber))
 	assert.Empty(t, normtag.Get(pathTags[1].Tags, normtag.Artist))
 	assert.Empty(t, normtag.Get(pathTags[1].Tags, normtag.TrackNumber))
+}
+
+func TestReleaseSearchTagsFromPartiallyTaggedTracks(t *testing.T) {
+	t.Parallel()
+
+	pathTags := makeRelease("01.21 Untagged.flac", "02.21 Tagged.flac")
+	normtag.Set(pathTags[1].Tags, normtag.Album, "Album")
+	normtag.Set(pathTags[1].Tags, normtag.Artist, "Artist")
+	normtag.Set(pathTags[1].Tags, normtag.Date, "2013-05-01")
+
+	got := releaseSearchTags(pathTags)
+	assert.Equal(t, "Album", normtag.Get(got, normtag.Album))
+	assert.Equal(t, "Artist", normtag.Get(got, normtag.Artist))
+	assert.Equal(t, "2013-05-01", normtag.Get(got, normtag.Date))
 }
 
 func TestEnrichFromFilenameMultiDisc(t *testing.T) {

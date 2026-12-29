@@ -155,7 +155,7 @@ func ProcessDir(
 		sortReleaseDir(pathTags)
 	}
 
-	searchTags := pathTags[0].Tags
+	searchTags := releaseSearchTags(pathTags)
 
 	var mbid = normtag.Get(searchTags, normtag.MusicBrainzReleaseID)
 	if useMBID != "" {
@@ -417,6 +417,37 @@ type PathTags struct {
 
 	// Tags contains the audio file's metadata tags
 	Tags map[string][]string
+}
+
+// releaseSearchTags returns release-level tags for querying MusicBrainz,
+// filling each field from the first track that has it. Releases can contain
+// partially tagged files (for example after a partial copy or failed tag
+// write), so depending on track 0 alone can drop available album/artist data.
+func releaseSearchTags(pathTags []PathTags) map[string][]string {
+	fields := []string{
+		normtag.MusicBrainzReleaseID,
+		normtag.MusicBrainzArtistID,
+		normtag.MusicBrainzReleaseGroupID,
+		normtag.Album,
+		normtag.AlbumArtist,
+		normtag.Artist,
+		normtag.Date,
+		normtag.MediaFormat,
+		normtag.Label,
+		normtag.CatalogueNum,
+		normtag.Barcode,
+	}
+	tags := map[string][]string{}
+	for _, field := range fields {
+		for _, pt := range pathTags {
+			if normtag.Get(pt.Tags, field) == "" {
+				continue
+			}
+			normtag.Set(tags, field, normtag.Values(pt.Tags, field)...)
+			break
+		}
+	}
+	return tags
 }
 
 // ReadReleaseDir reads a directory containing music files and extracts tags from each file.
