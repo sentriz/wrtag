@@ -83,6 +83,25 @@ func TestArtistsEnNamesLegalName(t *testing.T) {
 	assert.Equal(t, []string{"Hoshizora Hana"}, enNames("Hoshizora Hana", legalPrimary))
 }
 
+func TestArtistsEnSortNameFallback(t *testing.T) {
+	t.Parallel()
+
+	credits := []ArtistCredit{
+		{Artist: Artist{Name: "菊池桃子", SortName: "Kikuchi, Momoko"}},
+		{Artist: Artist{Name: "山下達郎", SortName: "Yamashita, Tatsuro"}},
+		{Artist: Artist{Name: "不失者", SortName: "Fushitsusha"}},
+		// kana-only names keep the Hepburn fallback rather than a loose sort-name translation
+		{Artist: Artist{Name: "ウォーターメロングループ", SortName: "Water Melon"}},
+	}
+
+	assert.Equal(t, []string{
+		"Momoko Kikuchi",
+		"Tatsuro Yamashita",
+		"Fushitsusha",
+		"ウォーターメロングループ",
+	}, ArtistsEnNames(credits))
+}
+
 func TestReleaseEnTitle(t *testing.T) {
 	t.Parallel()
 	release := Release{Title: "二度寝", Aliases: []Alias{{Name: "Nidone", Locale: "en"}}}

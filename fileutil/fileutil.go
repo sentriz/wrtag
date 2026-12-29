@@ -94,9 +94,11 @@ func SafePathUnicode(path string) string {
 // normUnidecode tries to be compatible with beets.io's version, though there are some slight differences.
 // see https://github.com/beetbox/beets/blob/master/beets/library.py
 //   - unicodedata.normalize('NFC', path) (from https://docs.python.org/3/library/unicodedata.html)
+//   - romaniseJapanese(path)              (use Hepburn romanisation rather than unidecode's Japanese tables)
 //   - unidecode(path)                    (from https://pypi.org/project/unicode/)
 func normUnidecode(text string) string {
 	text = norm.NFC.String(text)
+	text = romaniseJapanese(text)
 	text = unidecode.Unidecode(text)
 	return text
 }

@@ -458,7 +458,32 @@ func joinCredits(names []string, credits []ArtistCredit) string {
 }
 
 func artistEnName(artist Artist) string {
-	return enName(artist.Name, artist.Aliases)
+	if name := enName(artist.Name, artist.Aliases); name != artist.Name {
+		return name
+	}
+	// For kanji-only names with no English alias, the sort name is usually the
+	// romanised reading ("Yamashita, Tatsuro"). Kana names keep the Hepburn
+	// fallback in safepath, since their sort name is often a loose translation.
+	if containsHan(artist.Name) && artist.SortName != "" && isLatin(artist.SortName) {
+		return displaySortName(artist.SortName)
+	}
+	return artist.Name
+}
+
+func displaySortName(sortName string) string {
+	if last, first, ok := strings.Cut(sortName, ", "); ok {
+		return first + " " + last
+	}
+	return sortName
+}
+
+func containsHan(s string) bool {
+	for _, r := range s {
+		if unicode.Is(unicode.Han, r) {
+			return true
+		}
+	}
+	return false
 }
 
 // enName returns the English locale alias for a name that isn't already in a Latin script,
