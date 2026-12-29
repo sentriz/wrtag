@@ -56,6 +56,7 @@ type ReleaseQuery struct {
 	Release      string
 	Artist       string
 	Date         time.Time
+	DateText     string // original date string, preserving year-only precision; used in preference to Date
 	Format       string
 	Label        string
 	CatalogueNum string
@@ -87,7 +88,9 @@ func (c *MBClient) SearchRelease(ctx context.Context, q ReleaseQuery) (*Release,
 	if q.Artist != "" {
 		params = append(params, field("artist", strings.ToLower(q.Artist)))
 	}
-	if !q.Date.IsZero() {
+	if q.DateText != "" {
+		params = append(params, field("date", q.DateText))
+	} else if !q.Date.IsZero() {
 		params = append(params, field("date", q.Date.Format(time.DateOnly)))
 	}
 	if q.Format != "" {

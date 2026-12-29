@@ -31,6 +31,7 @@ import (
 	"go.senan.xyz/wrtag/addon"
 	"go.senan.xyz/wrtag/coverparse"
 	"go.senan.xyz/wrtag/fileutil"
+	"go.senan.xyz/wrtag/fromfilename"
 	"go.senan.xyz/wrtag/musicbrainz"
 	"go.senan.xyz/wrtag/originfile"
 	"go.senan.xyz/wrtag/pathformat"
@@ -92,6 +93,9 @@ type Config struct {
 	MaxCoverSize          int64
 	FileMode              os.FileMode
 	FromFilename          bool
+	FromPath              bool
+	PropagateTags         bool
+	FilenamePatterns      []string
 }
 
 // CoverUpgrade defines when cover art is fetched from the Cover Art Archive.
@@ -106,13 +110,8 @@ const (
 // sortReleaseDir orders tracks the same way as ReadReleaseDir: disc number,
 // directory, track number, then path.
 func sortReleaseDir(pathTags []PathTags) {
-	slices.SortFunc(pathTags, func(a, b PathTags) int {
-		return cmp.Or(
-			natcmp.Compare(normtag.Get(a.Tags, normtag.DiscNumber), normtag.Get(b.Tags, normtag.DiscNumber)),   // disc numbers like "1", "2", "disc 1", "disc 10"
-			natcmp.Compare(filepath.Dir(a.Path), filepath.Dir(b.Path)),                                         // might have disc folders instead of tags
-			natcmp.Compare(normtag.Get(a.Tags, normtag.TrackNumber), normtag.Get(b.Tags, normtag.TrackNumber)), // track numbers, could be "A1" "B1" "1" "10" "100" "1/10" "2/10"
-			natcmp.Compare(a.Path, b.Path), // fallback to paths
-		)
+	sortReleaseDirByTrackNumber(pathTags, func(pt PathTags) string {
+		return normtag.Get(pt.Tags, normtag.TrackNumber)
 	})
 }
 
@@ -120,12 +119,20 @@ func sortReleaseDir(pathTags []PathTags) {
 // track numbers for each directory, so stale track-number tags can't pair a
 // file with the wrong release track.
 func sortReleaseDirWithFilenameTracks(pathTags []PathTags, filenameTracks map[string]string) {
+	sortReleaseDirByTrackNumber(pathTags, func(pt PathTags) string {
+		return filenameTracks[pt.Path]
+	})
+}
+
+// sortReleaseDirByTrackNumber orders tracks the same way as ReadReleaseDir:
+// disc number, directory, track number, then path.
+func sortReleaseDirByTrackNumber(pathTags []PathTags, trackNumber func(PathTags) string) {
 	slices.SortFunc(pathTags, func(a, b PathTags) int {
 		return cmp.Or(
-			natcmp.Compare(normtag.Get(a.Tags, normtag.DiscNumber), normtag.Get(b.Tags, normtag.DiscNumber)),
-			natcmp.Compare(filepath.Dir(a.Path), filepath.Dir(b.Path)),
-			natcmp.Compare(filenameTracks[a.Path], filenameTracks[b.Path]),
-			natcmp.Compare(a.Path, b.Path),
+			natcmp.Compare(normtag.Get(a.Tags, normtag.DiscNumber), normtag.Get(b.Tags, normtag.DiscNumber)), // disc numbers like "1", "2", "disc 1", "disc 10"
+			natcmp.Compare(filepath.Dir(a.Path), filepath.Dir(b.Path)),                                       // might have disc folders instead of tags
+			natcmp.Compare(trackNumber(a), trackNumber(b)),                                                   // track numbers, could be "A1" "B1" "1" "10" "100" "1/10" "2/10"
+			natcmp.Compare(a.Path, b.Path),                                                                   // fallback to paths
 		)
 	})
 }
@@ -160,19 +167,8 @@ func ProcessDir(
 	if len(pathTags) == 0 {
 		return nil, ErrNoTracks
 	}
-	if cfg.FromFilename {
-		// ReadReleaseDir already validated that the release is sortable, so
-		// enriching missing track numbers from filenames cannot make an
-		// otherwise invalid directory valid. Re-sort because filename track
-		// numbers may order tracks differently than paths alone.
-		enrichFromFilename(pathTags)
-		propagateReleaseTags(pathTags)
-		enrichFromPath(srcDir, cfg.PathFormat.Root(), pathTags)
-		if filenameTracks, ok := filenameTrackNumbers(pathTags); ok {
-			sortReleaseDirWithFilenameTracks(pathTags, filenameTracks)
-		} else {
-			sortReleaseDir(pathTags)
-		}
+	if err := enrichReleaseTags(pathTags, srcDir, cfg); err != nil {
+		return nil, fmt.Errorf("enrich release tags: %w", err)
 	}
 
 	searchTags := releaseSearchTags(pathTags)
@@ -182,13 +178,15 @@ func ProcessDir(
 		mbid = useMBID
 	}
 
+	queryDate, queryDateText := releaseQueryDate(normtag.Get(searchTags, normtag.Date))
 	query := musicbrainz.ReleaseQuery{
 		MBReleaseID:      mbid,
 		MBArtistID:       normtag.Get(searchTags, normtag.MusicBrainzArtistID),
 		MBReleaseGroupID: normtag.Get(searchTags, normtag.MusicBrainzReleaseGroupID),
 		Release:          normtag.Get(searchTags, normtag.Album),
 		Artist:           cmp.Or(normtag.Get(searchTags, normtag.AlbumArtist), normtag.Get(searchTags, normtag.Artist)),
-		Date:             parseAnyTime(normtag.Get(searchTags, normtag.Date)),
+		Date:             queryDate,
+		DateText:         queryDateText,
 		Format:           normtag.Get(searchTags, normtag.MediaFormat),
 		Label:            normtag.Get(searchTags, normtag.Label),
 		CatalogueNum:     normtag.Get(searchTags, normtag.CatalogueNum),
@@ -444,19 +442,9 @@ type PathTags struct {
 // partially tagged files (for example after a partial copy or failed tag
 // write), so depending on track 0 alone can drop available album/artist data.
 func releaseSearchTags(pathTags []PathTags) map[string][]string {
-	fields := []string{
-		normtag.MusicBrainzReleaseID,
-		normtag.MusicBrainzArtistID,
-		normtag.MusicBrainzReleaseGroupID,
-		normtag.Album,
-		normtag.AlbumArtist,
-		normtag.Artist,
-		normtag.Date,
-		normtag.MediaFormat,
-		normtag.Label,
-		normtag.CatalogueNum,
-		normtag.Barcode,
-	}
+	// Track-level artist fields are used as a search fallback when album
+	// artist is absent; release-level fields come from one shared list.
+	fields := append(fromfilename.ReleaseTagFields(), normtag.MusicBrainzArtistID, normtag.Artist)
 	tags := map[string][]string{}
 	for _, field := range fields {
 		for _, pt := range pathTags {
@@ -546,14 +534,7 @@ func ReadReleaseDir(dirPath string) (string, *originfile.OriginFile, []PathTags,
 		}
 	}
 
-	slices.SortFunc(pathTags, func(a, b PathTags) int {
-		return cmp.Or(
-			natcmp.Compare(normtag.Get(a.Tags, normtag.DiscNumber), normtag.Get(b.Tags, normtag.DiscNumber)),   // disc numbers like "1", "2", "disc 1", "disc 10"
-			natcmp.Compare(filepath.Dir(a.Path), filepath.Dir(b.Path)),                                         // might have disc folders instead of tags
-			natcmp.Compare(normtag.Get(a.Tags, normtag.TrackNumber), normtag.Get(b.Tags, normtag.TrackNumber)), // track numbers, could be "A1" "B1" "1" "10" "100" "1/10" "2/10"
-			natcmp.Compare(a.Path, b.Path), // fallback to paths
-		)
-	})
+	sortReleaseDir(pathTags)
 
 	return cover, originFile, pathTags, nil
 }
@@ -1367,6 +1348,18 @@ func parseAnyTime(str string) time.Time {
 	return t
 }
 
+// releaseQueryDate returns the parsed date and the original text to use for
+// querying MusicBrainz, preserving year-only precision (for example a date
+// derived from a "(2013) Album" directory) instead of expanding it to Jan 1.
+func releaseQueryDate(dateTag string) (time.Time, string) {
+	dateTag = strings.TrimSpace(dateTag)
+	t := parseAnyTime(dateTag)
+	if t.IsZero() {
+		return t, ""
+	}
+	return t, dateTag
+}
+
 func logTagChanges(ctx context.Context, fileKey string, lvl slog.Level, before, after map[string][]string) {
 	fileKey = filepath.Base(fileKey)
 	for k := range after {
@@ -1395,6 +1388,7 @@ func extendQueryWithOriginFile(ctx context.Context, q *musicbrainz.ReleaseQuery,
 	}
 	if originFile.EditionYear > 0 {
 		q.Date = time.Date(originFile.EditionYear, 0, 0, 0, 0, 0, 0, time.UTC)
+		q.DateText = strconv.Itoa(originFile.EditionYear)
 	}
 	return nil
 }

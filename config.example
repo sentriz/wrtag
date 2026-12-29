@@ -67,9 +67,20 @@
 #tag-config drop genre
 #tag-config drop genres
 
-# guess missing title, artist, and track number tags from audio filenames before matching. disabled by default.
+# guess missing tags before matching. -from-filename enables filename guessing, filename track ordering,
+# path-derived release tags, and sibling release tag propagation. disabled by default.
 
 #from-filename true
+
+# enable only directory path-based release tags, or only sibling release tag propagation. both are also enabled by -from-filename.
+
+#from-path true
+#propagate-tags true
+
+# add custom filename parsing regex patterns, tried before the built-in patterns (stackable).
+# use named capture groups track, artist, and title.
+
+#filename-pattern (?i)^(?P<title>.+?) ~ (?P<artist>.+)$
 
 # addons add external metadata to tracks after a musicbrainz match. can be used when importing for web, sync cli, or normal cli.
 # addons can have have arguments too. for example "addon replaygain true-peak" or "addon replaygain force".

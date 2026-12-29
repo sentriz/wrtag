@@ -20,6 +20,7 @@ import (
 	"go.senan.xyz/wrtag"
 	"go.senan.xyz/wrtag/addon"
 	"go.senan.xyz/wrtag/clientutil"
+	"go.senan.xyz/wrtag/fromfilename"
 	"go.senan.xyz/wrtag/musicbrainz"
 	"go.senan.xyz/wrtag/notifications"
 	"go.senan.xyz/wrtag/pathformat"
@@ -112,7 +113,10 @@ func Config() *wrtag.Config {
 	cfg.FileMode = defaultFileMode
 	flag.Var(&fileModeParser{&cfg.FileMode}, "file-mode", "File mode for destinations files (on Unix-like systems, the default respects current umask)")
 
-	flag.BoolVar(&cfg.FromFilename, "from-filename", false, "Guess missing title, artist, and track number tags from audio filenames before matching")
+	flag.BoolVar(&cfg.FromFilename, "from-filename", false, "Guess missing title, artist, and track number tags from audio filenames before matching (also enables -from-path and -propagate-tags, and filename track ordering)")
+	flag.BoolVar(&cfg.FromPath, "from-path", false, "Derive missing album, album artist, date, and single-artist artist tags from the path-format directory layout before matching")
+	flag.BoolVar(&cfg.PropagateTags, "propagate-tags", false, "Fill missing release-level tags from sibling tracks when all existing values agree")
+	flag.Var(&filenamePatternsParser{patterns: &cfg.FilenamePatterns}, "filename-pattern", "Add a filename parsing regex with named track, artist, or title groups, tried before the built-in patterns (stackable)")
 
 	return &cfg
 }
@@ -144,6 +148,7 @@ func ResearchQuery(r *wrtag.SearchResult, imported bool) researchlink.Query {
 }
 
 var _ flag.Value = (*pathFormatParser)(nil)
+var _ flag.Value = (*filenamePatternsParser)(nil)
 var _ flag.Value = (*researchLinkParser)(nil)
 var _ flag.Value = (*notificationsParser)(nil)
 var _ flag.Value = (*diffWeightsParser)(nil)
@@ -167,6 +172,25 @@ func (pf pathFormatParser) String() string {
 		return ""
 	}
 	return pf.Root() + "/..."
+}
+
+type filenamePatternsParser struct {
+	patterns *[]string
+}
+
+func (fp *filenamePatternsParser) Set(value string) error {
+	value = strings.TrimSpace(value)
+	if _, err := fromfilename.CompilePattern(value); err != nil {
+		return err
+	}
+	*fp.patterns = append(*fp.patterns, value)
+	return nil
+}
+func (fp filenamePatternsParser) String() string {
+	if fp.patterns == nil {
+		return ""
+	}
+	return strings.Join(*fp.patterns, ", ")
 }
 
 // TODO: delete after June 2026.

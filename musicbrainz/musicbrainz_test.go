@@ -1,10 +1,16 @@
 package musicbrainz
 
 import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"golang.org/x/time/rate"
 )
 
 func TestUUID(t *testing.T) {
@@ -86,4 +92,36 @@ func TestReleaseOrGroupEnTitle(t *testing.T) {
 	release.ReleaseGroup.Title = "二度寝"
 	release.ReleaseGroup.Aliases = []Alias{{Name: "Nidone", Locale: "en"}}
 	assert.Equal(t, "Nidone", ReleaseOrGroupEnTitle(release))
+}
+
+func TestSearchReleaseDateTextPreservesPrecision(t *testing.T) {
+	t.Parallel()
+
+	var gotQuery string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/release"):
+			gotQuery = r.URL.Query().Get("query")
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"releases":[{"id":"e47d04a4-7460-427d-a731-cc82386d85f1","score":100}]}`))
+		default:
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"id":"e47d04a4-7460-427d-a731-cc82386d85f1","title":"Kat Moda"}`))
+		}
+	}))
+	defer server.Close()
+
+	client := MBClient{
+		BaseURL:    server.URL + "/",
+		HTTPClient: server.Client(),
+		Limiter:    rate.NewLimiter(rate.Inf, 0),
+	}
+	_, err := client.SearchRelease(context.Background(), ReleaseQuery{
+		Release:  "Kat Moda",
+		Date:     time.Date(2013, 1, 1, 0, 0, 0, 0, time.UTC),
+		DateText: "2013",
+	})
+	require.NoError(t, err)
+	assert.Contains(t, gotQuery, "date:(2013)")
+	assert.NotContains(t, gotQuery, "2013-01-01")
 }

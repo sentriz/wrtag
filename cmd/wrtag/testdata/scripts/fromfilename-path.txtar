@@ -1,0 +1,37 @@
+env WRTAG_PATH_FORMAT='library/{{ artists .Release.Artists | sort | join "; " | safepath }}/dest/({{ .Release.ReleaseGroup.FirstReleaseDate.Year }}) {{ .Release.Title | safepath }}/{{ pad0 2 .Track.Position }}{{ .Ext }}'
+env WRTAG_FROM_FILENAME='true'
+env WRTAG_COVER_UPGRADE=never
+env WRTAG_LOG_LEVEL=debug
+
+# The source release directory is relative to the path-format root as
+# <AlbumArtist>/(<Year>) <Album>, but has no tags for album, artist, or date.
+# Multi-disc folders repeat filename track numbers in separate directories,
+# and the stale TrackNumber tags disagree with the filename track numbers.
+exec tag write 'library/Jeff Mills/(1997) Kat Moda/d01/01.03 Alarms.flac' title 'Alarms' , tracknumber 2 , comment 'source-1'
+exec tag write 'library/Jeff Mills/(1997) Kat Moda/d01/02.03 The Bells.flac' title 'The Bells' , tracknumber 3 , comment 'source-2'
+exec tag write 'library/Jeff Mills/(1997) Kat Moda/d02/01.03 The Bells (Festival mix).flac' title 'The Bells (Festival mix)' , tracknumber 1 , comment 'source-3'
+
+# Filename track numbers order the tracks, path-derived album/artist/date feed
+# the query, and year-only dates stay year-only in the MusicBrainz query.
+exec wrtag copy -yes 'library/Jeff Mills/(1997) Kat Moda/'
+
+stderr 'date%3A%281997%29'
+! stderr 'date%3A%281997-01-01%29'
+
+exec find 'library/Jeff Mills/dest/'
+cmp stdout exp-layout
+
+# path and filename enrichment are in-memory only; source tags are untouched
+exec tag check 'library/Jeff Mills/(1997) Kat Moda/*/*.flac' album , albumartist , artist , date
+
+# filename numbering pairs each source file with its destination track
+exec tag check 'library/Jeff Mills/dest/(1997) Kat Moda/01.flac' title 'Alarms' , comment 'source-1'
+exec tag check 'library/Jeff Mills/dest/(1997) Kat Moda/02.flac' title 'The Bells' , comment 'source-2'
+exec tag check 'library/Jeff Mills/dest/(1997) Kat Moda/03.flac' title 'The Bells (Festival mix)' , comment 'source-3'
+
+-- exp-layout --
+library/Jeff Mills/dest
+library/Jeff Mills/dest/(1997) Kat Moda
+library/Jeff Mills/dest/(1997) Kat Moda/01.flac
+library/Jeff Mills/dest/(1997) Kat Moda/02.flac
+library/Jeff Mills/dest/(1997) Kat Moda/03.flac

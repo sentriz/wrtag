@@ -109,33 +109,44 @@ $ wrtag copy -mbid "abc" -yes    # overwrite matched MusicBrainz release UUID ev
 
 #### Guessing tags from filenames
 
-Enable `-from-filename`, `WRTAG_FROM_FILENAME=true`, or `from-filename true` to fill missing title, artist, and track number tags from audio filenames before matching. This is useful for untagged or poorly tagged incoming files. Enrichment only changes tags in memory; source files are never written to, and existing tags are never overwritten. When all tracks in a directory match the same numbered filename pattern, the filename track numbers are also used to order tracks before matching, so stale track-number tags don't pair files with the wrong release tracks.
+Enable `-from-filename`, `WRTAG_FROM_FILENAME=true`, or `from-filename true` to fill missing tags before matching. This is useful for untagged or poorly tagged incoming files. Enrichment only changes tags in memory; source files are never written to, and existing tags are never overwritten. `-from-filename` enables four related behaviors:
 
-Filename enrichment only runs when at least one track in the directory has no title. All files must match the same pattern, and a mixed directory is left untouched. When release-level tags (album, album artist, date, label, etc.) are present on some tracks but missing on others, the missing values are filled from the sibling tracks when all existing values for that field agree.
+- **Filename enrichment**: fill missing title, artist, and track number tags from audio filenames.
+- **Filename track ordering**: when all tracks in a directory match the same numbered filename pattern (track numbers `1..999`), use those filename track numbers to order tracks before matching, so stale track-number tags don't pair files with the wrong release tracks.
+- **Path-derived release tags**: fill missing album, album artist, date, and (for single-artist directories) track artist tags from the configured path-format directory layout.
+- **Sibling tag propagation**: when release-level tags (album, album artist, date, label, MusicBrainz IDs, etc.) are present on some tracks but missing on others, fill the missing values when all existing values for that field agree.
 
-Path-derived enrichment also runs independently of filenames. It recognises the default path layout `<AlbumArtist>/(<Year>) <Album>` (relative to the configured path-format root, or the last two directory components when the source directory is outside the root) and fills missing album, album artist, date, and (for non-various-artist, single-artist directories) track artist tags. For example, `/music/Traxman/(2013) Teklife, Volume 3 The Architek/01.21 Buddha Muzik.flac` fills album `Teklife, Volume 3 The Architek`, album artist `Traxman`, artist `Traxman`, and date `2013`. Album directories without a four-digit year still fill album and artist, but not date. Directories with a multi-artist album artist string (joined with `;`) or `Various Artists` only fill album artist, leaving per-track artists to filenames or existing tags.
+The path-derived and sibling-propagation passes can also be enabled independently with `-from-path` (or `from-path true`) and `-propagate-tags` (or `propagate-tags true`) without enabling filename guessing.
+
+Filename enrichment only runs when at least one track in the directory has no title. All files must match the same pattern, and a mixed directory is left untouched. Track-level `ARTIST` and `ARTIST_CREDIT` are never copied from siblings because compilations can vary per track; for single-artist directories (a uniform, non-various-artist `ALBUMARTIST`), missing track `ARTIST` tags are filled from `ALBUMARTIST`. Multi-value album artist fields are propagated together and preserved as multiple values.
+
+Path-derived enrichment recognises the default path layout `<AlbumArtist>/(<Year>) <Album>` relative to the configured path-format root. For example, `/music/Traxman/(2013) Teklife, Volume 3 The Architek/01.21 Buddha Muzik.flac` fills album `Teklife, Volume 3 The Architek`, album artist `Traxman`, artist `Traxman`, and date `2013`. Artist and album artist are only inferred when the release directory is exactly two path components below the path-format root. Directories outside the root (for example `/downloads/(2013) Album`), directories with extra intermediate components, or directories at the root with a single release component only fill album and year from the release directory name and never invent an artist from an arbitrary parent directory. Album directories without a four-digit year still fill album and artist when in the standard layout, but not date. Other layouts such as `Album (2013)` or `[2013] Album` are left untouched. Directories with a multi-artist album artist string (joined with `;`) or `Various Artists` only fill album artist, leaving per-track artists to filenames or existing tags. Year-only dates are sent to MusicBrainz search as year-only values rather than expanded to January 1.
 
 Supported filename patterns, most specific first:
 
 | Pattern | Example | Fills |
 | ------- | ------- | ----- |
-| `NN - Artist - Title [- Tag]` | `01 - Jeff Mills - Alarms.flac` | track, artist, title |
-| `NN Artist - Title [- Tag]` | `01 Jeff Mills - Alarms.flac` | track, artist, title |
-| `NN.Total Artist - Title [- Tag]` | `01.21 Jeff Mills - Alarms.flac` | track, artist, title |
+| `NN - Artist - Title` | `01 - Jeff Mills - Alarms.flac` | track, artist, title |
+| `NN Artist - Title` | `01 Jeff Mills - Alarms.flac` | track, artist, title |
+| `NN.Total Artist - Title` | `01.21 Jeff Mills - Alarms.flac` | track, artist, title |
 | `NN.Total Title` | `01.21 Alarms.flac` | track, title |
 | `NN - Title` / `NN. Title` / `NN_Title` | `01 - Alarms.flac` | track, title |
-| `Artist - Title [- Tag]` | `Jeff Mills - Alarms.flac` | artist, title |
-| `Title by Artist` | `Alarms by Jeff Mills.flac` | title, artist |
-| `[track]NN...` | `track01.flac` | track number and fallback title |
+| `Artist - Title` | `Jeff Mills - Alarms.flac` | artist, title |
+| `Title by Artist` | `Alarms by Jeff Mills.flac` | title, artist (multiple files with a consistent artist) |
+| `NN` / `trackNN` / `track NN` / `track-NN` / `track_NN` | `track01.flac` | track number and fallback title |
 | `Title` | `Alarms.flac` | title |
+
+ASCII `-` as well as Unicode en/em dashes and minus signs are accepted as separators. Custom patterns can be added with the stackable `-filename-pattern` flag: use a Go regular expression with named `track`, `artist`, and/or `title` capture groups. Custom patterns are tried before the built-in patterns.
 
 Limitations and ambiguity:
 
 - A single `A - B` filename has no way to tell whether it is `Artist - Title` or `Title - Artist`, so it is treated as `Artist - Title`. Swapped detection only works across multiple files where the artist or title field is constant (for example `Song One - The Artist.flac` and `Song Two - The Artist.flac` are recognised as swapped).
-- A trailing ` - Tag` (for example `- live`) is ignored and does not set any tag.
+- Separators later in a title are preserved instead of being treated as a trailing tag: `01 - Jeff Mills - Alarms - Pt. 2.flac` fills the full title `Alarms - Pt. 2`.
+- `Title by Artist` is only used across multiple files with a consistent artist side, so single files such as `Stand by Me.flac` keep `Stand by Me` as the title.
 - `NN.Total` matches wrtag's `path-format` track position/track count shape.
-- Numbers inside filenames are only used as track numbers when the filename matches one of the numbered patterns; album, disc, and other fields are never guessed.
-- If every file already has a title, tag enrichment is skipped entirely even if artist or track numbers are missing; numbered filename order is still used for sorting.
+- Numbers inside filenames are only used as track numbers when the filename matches a bounded numbered pattern and the parsed track number is between 1 and 999. Digit-leading titles such as `24K Magic.flac`, `1979.flac`, and `99 Luftballons.flac` are kept as titles, not track numbers.
+- If every file already has a title, filename tag enrichment is skipped entirely even if artist or track numbers are missing; numbered filename order is still used for sorting.
+- When filenames use mixed conventions within one directory (for example one numbered file and one unnumbered file), enrichment aborts and leaves the directory untouched.
 
 ### Re-tagging already imported music
 
@@ -467,13 +478,16 @@ Global configuration is used by all tools. Any option can be provided with a CLI
 | -cover-upgrade    | WRTAG_COVER_UPGRADE    | cover-upgrade    | Fetch cover art when "missing" locally, "always" to upgrade local covers, or "never" (default missing)                     |
 | -diff-weight      | WRTAG_DIFF_WEIGHT      | diff-weight      | Adjust distance weighting for a tag (0 to ignore) (stackable)                                                              |
 | -file-mode        | WRTAG_FILE_MODE        | file-mode        | File mode for destinations files (on Unix-like systems, the default respects current umask) (default 0644)                 |
-| -from-filename    | WRTAG_FROM_FILENAME    | from-filename    | Guess missing title, artist, and track number tags from audio filenames before matching                                     |
+| -filename-pattern | WRTAG_FILENAME_PATTERN | filename-pattern | Add a filename parsing regex with named track, artist, or title groups, tried before the built-in patterns (stackable)     |
+| -from-filename    | WRTAG_FROM_FILENAME    | from-filename    | Guess missing title, artist, and track number tags from audio filenames before matching (also enables -from-path and -propagate-tags, and filename track ordering) |
+| -from-path        | WRTAG_FROM_PATH        | from-path        | Derive missing album, album artist, date, and single-artist artist tags from the path-format directory layout before matching |
 | -keep-file        | WRTAG_KEEP_FILE        | keep-file        | Define an extra file path or glob pattern to keep when moving/copying to root dir (stackable)                              |
 | -log-level        | WRTAG_LOG_LEVEL        | log-level        | Set the logging level (default INFO)                                                                                       |
 | -mb-base-url      | WRTAG_MB_BASE_URL      | mb-base-url      | MusicBrainz base URL (default "<https://musicbrainz.org/ws/2/>")                                                           |
 | -mb-rate-limit    | WRTAG_MB_RATE_LIMIT    | mb-rate-limit    | MusicBrainz rate limit duration (default 1s)                                                                               |
 | -notification-uri | WRTAG_NOTIFICATION_URI | notification-uri | Add a shoutrrr notification URI for an event (see [Notifications](#notifications)) (stackable)                             |
 | -path-format      | WRTAG_PATH_FORMAT      | path-format      | Path to root music directory including path format rules (see [Path format](#path-format))                                 |
+| -propagate-tags   | WRTAG_PROPAGATE_TAGS   | propagate-tags   | Fill missing release-level tags from sibling tracks when all existing values agree |
 | -research-link    | WRTAG_RESEARCH_LINK    | research-link    | Define a helper URL to help find information about an unmatched release (stackable)                                        |
 | -score-min        | WRTAG_SCORE_MIN        | score-min        | The minimum score percentage (0-100) required for a MusicBrainz match to be considered valid (default 95)                  |
 | -tag-config       | WRTAG_TAG_CONFIG       | tag-config       | Specify tag keep and drop rules when writing new tag revisions (see [Tagging](#tagging)) (stackable)                       |
