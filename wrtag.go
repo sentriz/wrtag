@@ -92,6 +92,7 @@ type Config struct {
 	CoverUpgrade          CoverUpgrade
 	MaxCoverSize          int64
 	FileMode              os.FileMode
+	FromFilename          bool
 }
 
 // CoverUpgrade defines when cover art is fetched from the Cover Art Archive.
@@ -102,6 +103,33 @@ const (
 	CoverUpgradeAlways  CoverUpgrade = "always"
 	CoverUpgradeNever   CoverUpgrade = "never"
 )
+
+// sortReleaseDir orders tracks the same way as ReadReleaseDir: disc number,
+// directory, track number, then path.
+func sortReleaseDir(pathTags []PathTags) {
+	slices.SortFunc(pathTags, func(a, b PathTags) int {
+		return cmp.Or(
+			natcmp.Compare(normtag.Get(a.Tags, normtag.DiscNumber), normtag.Get(b.Tags, normtag.DiscNumber)),   // disc numbers like "1", "2", "disc 1", "disc 10"
+			natcmp.Compare(filepath.Dir(a.Path), filepath.Dir(b.Path)),                                         // might have disc folders instead of tags
+			natcmp.Compare(normtag.Get(a.Tags, normtag.TrackNumber), normtag.Get(b.Tags, normtag.TrackNumber)), // track numbers, could be "A1" "B1" "1" "10" "100" "1/10" "2/10"
+			natcmp.Compare(a.Path, b.Path), // fallback to paths
+		)
+	})
+}
+
+// sortReleaseDirWithFilenameTracks orders tracks using filename-derived
+// track numbers for each directory, so stale track-number tags can't pair a
+// file with the wrong release track.
+func sortReleaseDirWithFilenameTracks(pathTags []PathTags, filenameTracks map[string]string) {
+	slices.SortFunc(pathTags, func(a, b PathTags) int {
+		return cmp.Or(
+			natcmp.Compare(normtag.Get(a.Tags, normtag.DiscNumber), normtag.Get(b.Tags, normtag.DiscNumber)),
+			natcmp.Compare(filepath.Dir(a.Path), filepath.Dir(b.Path)),
+			natcmp.Compare(filenameTracks[a.Path], filenameTracks[b.Path]),
+			natcmp.Compare(a.Path, b.Path),
+		)
+	})
+}
 
 // ProcessDir processes a music directory by looking up metadata on MusicBrainz and
 // either moving, copying, or reflinking the files to a new location with proper tags.
@@ -133,8 +161,22 @@ func ProcessDir(
 	if len(pathTags) == 0 {
 		return nil, ErrNoTracks
 	}
+	if cfg.FromFilename {
+		// ReadReleaseDir already validated that the release is sortable, so
+		// enriching missing track numbers from filenames cannot make an
+		// otherwise invalid directory valid. Re-sort because filename track
+		// numbers may order tracks differently than paths alone.
+		enrichFromFilename(pathTags)
+		propagateReleaseTags(pathTags)
+		enrichFromPath(srcDir, cfg.PathFormat.Root(), pathTags)
+		if filenameTracks, ok := filenameTrackNumbers(pathTags); ok {
+			sortReleaseDirWithFilenameTracks(pathTags, filenameTracks)
+		} else {
+			sortReleaseDir(pathTags)
+		}
+	}
 
-	searchTags := pathTags[0].Tags
+	searchTags := releaseSearchTags(pathTags)
 
 	var mbid = normtag.Get(searchTags, normtag.MusicBrainzReleaseID)
 	if useMBID != "" {
@@ -396,6 +438,37 @@ type PathTags struct {
 
 	// Tags contains the audio file's metadata tags
 	Tags map[string][]string
+}
+
+// releaseSearchTags returns release-level tags for querying MusicBrainz,
+// filling each field from the first track that has it. Releases can contain
+// partially tagged files (for example after a partial copy or failed tag
+// write), so depending on track 0 alone can drop available album/artist data.
+func releaseSearchTags(pathTags []PathTags) map[string][]string {
+	fields := []string{
+		normtag.MusicBrainzReleaseID,
+		normtag.MusicBrainzArtistID,
+		normtag.MusicBrainzReleaseGroupID,
+		normtag.Album,
+		normtag.AlbumArtist,
+		normtag.Artist,
+		normtag.Date,
+		normtag.MediaFormat,
+		normtag.Label,
+		normtag.CatalogueNum,
+		normtag.Barcode,
+	}
+	tags := map[string][]string{}
+	for _, field := range fields {
+		for _, pt := range pathTags {
+			if normtag.Get(pt.Tags, field) == "" {
+				continue
+			}
+			normtag.Set(tags, field, normtag.Values(pt.Tags, field)...)
+			break
+		}
+	}
+	return tags
 }
 
 // ReadReleaseDir reads a directory containing music files and extracts tags from each file.

@@ -1,0 +1,18 @@
+env WRTAG_PATH_FORMAT='albums/{{ .Release.Title | safepath }}/{{ .Track.Position }}{{ .Ext }}'
+env WRTAG_FROM_FILENAME='true'
+env WRTAG_COVER_UPGRADE=never
+
+# Titles and filenames are in release order, but the TrackNumber tags are stale.
+exec tag write 'kat_moda/01.03 Alarms.flac' title 'Alarms' , artist 'Jeff Mills' , album 'Kat Moda' , tracknumber 2 , comment 'source-1'
+exec tag write 'kat_moda/02.03 The Bells.flac' title 'The Bells' , artist 'Jeff Mills' , album 'Kat Moda' , tracknumber 3 , comment 'source-2'
+exec tag write 'kat_moda/03.03 The Bells (Festival mix).flac' title 'The Bells (Festival mix)' , artist 'Jeff Mills' , album 'Kat Moda' , tracknumber 1 , comment 'source-3'
+exec tag write 'kat_moda/*.flac' musicbrainz_albumid 'e47d04a4-7460-427d-a731-cc82386d85f1'
+
+# Filename track numbers (01, 02, 03) must order the tracks instead of the
+# stale TrackNumber tags (2, 3, 1), so each source audio file lands in its
+# matching destination track.
+exec wrtag copy -yes 'kat_moda/'
+
+exec tag check 'albums/Kat Moda/1.flac' title 'Alarms' , comment 'source-1'
+exec tag check 'albums/Kat Moda/2.flac' title 'The Bells' , comment 'source-2'
+exec tag check 'albums/Kat Moda/3.flac' title 'The Bells (Festival mix)' , comment 'source-3'
