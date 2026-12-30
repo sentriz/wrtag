@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os/exec"
 	"runtime"
 	"strconv"
@@ -71,7 +72,12 @@ func (a MusicDescAddon) ProcessRelease(ctx context.Context, cover string, paths 
 			pathErrs[i] = func() error {
 				info, err := essentia.Read(ctx, path)
 				if err != nil {
-					return fmt.Errorf("read essentia: %w", err)
+					if ctx.Err() != nil {
+						return fmt.Errorf("read essentia: %w", err)
+					}
+					// descriptors are optional; don't fail the import when the extractor can't analyze a file
+					slog.WarnContext(ctx, "skipping musicdesc", "path", path, "err", err)
+					return nil
 				}
 
 				t := map[string][]string{}
