@@ -169,3 +169,65 @@ func TestReleaseQueryDatePreservesYearPrecision(t *testing.T) {
 	assert.True(t, date.IsZero())
 	assert.Empty(t, dateText)
 }
+
+func TestEnrichReleaseTagsFlatMultiDiscInferredDiscOrdering(t *testing.T) {
+	t.Parallel()
+
+	var cfg Config
+	cfg.FromFilename = true
+
+	srcDir := "/music/The Artist/13 CDs"
+	pathTags := []PathTags{
+		{Path: srcDir + "/01.03 Thirteen.flac", Tags: map[string][]string{}},
+		{Path: srcDir + "/01.03 Disc Five.flac", Tags: map[string][]string{}},
+		{Path: srcDir + "/02.03 Disc Four Second.flac", Tags: map[string][]string{}},
+		{Path: srcDir + "/02.03 Disc One Second.flac", Tags: map[string][]string{}},
+		{Path: srcDir + "/01.03 Disc Four First.flac", Tags: map[string][]string{}},
+		{Path: srcDir + "/01.03 Disc One First.flac", Tags: map[string][]string{}},
+	}
+	// Disc 13 and disc 1 carry real DISC tags; the disc 4 and disc 5 files only
+	// carry the observed album suffix and must have their disc inferred.
+	normtag.Set(pathTags[0].Tags, normtag.Title, "Thirteen")
+	normtag.Set(pathTags[0].Tags, normtag.Album, "13 CDs")
+	normtag.Set(pathTags[0].Tags, normtag.DiscNumber, "13")
+	normtag.Set(pathTags[0].Tags, normtag.TrackNumber, "1")
+	normtag.Set(pathTags[1].Tags, normtag.Title, "Disc Five")
+	normtag.Set(pathTags[1].Tags, normtag.Album, "13 CDs (disc 5)")
+	normtag.Set(pathTags[1].Tags, normtag.TrackNumber, "1")
+	normtag.Set(pathTags[2].Tags, normtag.Title, "Disc Four Second")
+	normtag.Set(pathTags[2].Tags, normtag.Album, "13 CDs (disc 4)")
+	normtag.Set(pathTags[2].Tags, normtag.TrackNumber, "2")
+	normtag.Set(pathTags[3].Tags, normtag.Title, "Disc One Second")
+	normtag.Set(pathTags[3].Tags, normtag.Album, "13 CDs")
+	normtag.Set(pathTags[3].Tags, normtag.DiscNumber, "1")
+	normtag.Set(pathTags[3].Tags, normtag.TrackNumber, "32")
+	normtag.Set(pathTags[4].Tags, normtag.Title, "Disc Four First")
+	normtag.Set(pathTags[4].Tags, normtag.Album, "13 CDs (disc 4)")
+	normtag.Set(pathTags[4].Tags, normtag.TrackNumber, "25")
+	normtag.Set(pathTags[5].Tags, normtag.Title, "Disc One First")
+	normtag.Set(pathTags[5].Tags, normtag.Album, "13 CDs")
+	normtag.Set(pathTags[5].Tags, normtag.DiscNumber, "1")
+	normtag.Set(pathTags[5].Tags, normtag.TrackNumber, "25")
+
+	require.NoError(t, enrichReleaseTags(pathTags, srcDir, &cfg))
+
+	wantPaths := []string{
+		srcDir + "/01.03 Disc One First.flac",
+		srcDir + "/02.03 Disc One Second.flac",
+		srcDir + "/01.03 Disc Four First.flac",
+		srcDir + "/02.03 Disc Four Second.flac",
+		srcDir + "/01.03 Disc Five.flac",
+		srcDir + "/01.03 Thirteen.flac",
+	}
+	wantDiscs := []string{"1", "1", "4", "4", "5", "13"}
+	for i := range pathTags {
+		assert.Equal(t, wantPaths[i], pathTags[i].Path, "track %d path", i)
+		assert.Equal(t, wantDiscs[i], normtag.Get(pathTags[i].Tags, normtag.DiscNumber), "track %d disc", i)
+	}
+	// Existing tags are preserved: stale global track numbers order nothing and
+	// the album suffix remains untouched in memory.
+	assert.Equal(t, "25", normtag.Get(pathTags[0].Tags, normtag.TrackNumber))
+	assert.Equal(t, "32", normtag.Get(pathTags[1].Tags, normtag.TrackNumber))
+	assert.Equal(t, "13 CDs (disc 4)", normtag.Get(pathTags[2].Tags, normtag.Album))
+	assert.Equal(t, "13 CDs (disc 5)", normtag.Get(pathTags[4].Tags, normtag.Album))
+}

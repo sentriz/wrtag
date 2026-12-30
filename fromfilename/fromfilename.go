@@ -198,8 +198,10 @@ func EnrichFromFilename(tracks []Track, cfg Config) {
 
 // TrackNumbers extracts a consistent track number from filenames when one
 // numbered pattern matches every track. Track numbers must be 1..999 and
-// unique within each directory (multi-disc dirs may repeat numbers in separate
-// dirs). It returns false when filenames have no unambiguous numbered pattern.
+// unique within each (disc, directory). Repeated numbers across known discs in
+// one directory are allowed, while duplicate numbers involving unknown disc
+// numbers stay ambiguous and are rejected. It returns false when filenames
+// have no unambiguous numbered pattern.
 func TrackNumbers(tracks []Track, cfg Config) (map[string]string, bool) {
 	if len(tracks) == 0 {
 		return nil, false
@@ -222,7 +224,10 @@ func TrackNumbers(tracks []Track, cfg Config) (map[string]string, bool) {
 			continue
 		}
 		tracksByPath := make(map[string]string, len(tracks))
-		seen := map[string]map[string]struct{}{}
+		type trackKey struct{ disc, dir, num string }
+		seen := map[trackKey]struct{}{}
+		type dirNumber struct{ dir, num string }
+		dirNumberDisc := map[dirNumber]string{}
 		valid := true
 		for i, m := range matches {
 			num, ok := parseTrackNumber(m[groupTrack])
@@ -231,14 +236,26 @@ func TrackNumbers(tracks []Track, cfg Config) (map[string]string, bool) {
 				break
 			}
 			dir := filepath.Dir(tracks[i].Path)
-			if seen[dir] == nil {
-				seen[dir] = map[string]struct{}{}
-			}
-			if _, dup := seen[dir][num]; dup {
+			disc := normtag.Get(tracks[i].Tags, normtag.DiscNumber)
+			key := trackKey{disc: disc, dir: dir, num: num}
+			if _, dup := seen[key]; dup {
 				valid = false
 				break
 			}
-			seen[dir][num] = struct{}{}
+			seen[key] = struct{}{}
+			dn := dirNumber{dir: dir, num: num}
+			if prevDisc, exists := dirNumberDisc[dn]; exists {
+				// A duplicate filename number in one directory is only safe
+				// when every copy carries a known disc number. Otherwise the
+				// missing disc could still belong to the same disc and sort
+				// before the known ones.
+				if prevDisc == "" || disc == "" {
+					valid = false
+					break
+				}
+			} else {
+				dirNumberDisc[dn] = disc
+			}
 			tracksByPath[tracks[i].Path] = num
 		}
 		if valid {
@@ -246,6 +263,69 @@ func TrackNumbers(tracks []Track, cfg Config) (map[string]string, bool) {
 		}
 	}
 	return nil, false
+}
+
+var discNumberSuffixPattern = regexp.MustCompile(`(?i)^(.+?)\s*\(\s*(?:disc|disk|cd)\s*(\d+)\s*\)\s*$`)
+
+// InferDiscNumbers fills missing disc numbers from album tags of the form
+// "<base> (disc N)" (also accepting disk/CD, case-insensitively). It only
+// infers when a sibling track in the same release shares the album base or
+// already carries a real disc number, so lone tracks and unrelated album
+// titles are left alone. Existing disc numbers are never overwritten and
+// source files are never modified.
+func InferDiscNumbers(tracks []Track) {
+	if len(tracks) < 2 {
+		return
+	}
+	for i := range tracks {
+		if normtag.Get(tracks[i].Tags, normtag.DiscNumber) != "" {
+			continue
+		}
+		base, disc, ok := parseAlbumDiscSuffix(normtag.Get(tracks[i].Tags, normtag.Album))
+		if !ok {
+			continue
+		}
+		if !hasDiscSiblingEvidence(tracks, i, base, disc) {
+			continue
+		}
+		setMissingTag(&tracks[i], normtag.DiscNumber, disc)
+	}
+}
+
+func parseAlbumDiscSuffix(album string) (base, disc string, ok bool) {
+	matches := discNumberSuffixPattern.FindStringSubmatch(album)
+	if matches == nil {
+		return "", "", false
+	}
+	base = strings.TrimSpace(matches[1])
+	if base == "" {
+		return "", "", false
+	}
+	disc, ok = parseTrackNumber(matches[2])
+	if !ok {
+		return "", "", false
+	}
+	return base, disc, true
+}
+
+func hasDiscSiblingEvidence(tracks []Track, index int, base, disc string) bool {
+	for j := range tracks {
+		if j == index {
+			continue
+		}
+		if normtag.Get(tracks[j].Tags, normtag.DiscNumber) != "" {
+			return true
+		}
+		siblingAlbum := strings.TrimSpace(normtag.Get(tracks[j].Tags, normtag.Album))
+		if strings.EqualFold(siblingAlbum, base) {
+			return true
+		}
+		if siblingBase, siblingDisc, ok := parseAlbumDiscSuffix(siblingAlbum); ok &&
+			strings.EqualFold(siblingBase, base) && siblingDisc != disc {
+			return true
+		}
+	}
+	return false
 }
 
 var releaseDirPattern = regexp.MustCompile(`^\((\d{1,4})\)\s+(.+)$`)

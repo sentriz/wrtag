@@ -39,6 +39,10 @@ func enrichFromFilename(pathTags []PathTags, cfg fromfilename.Config) {
 	fromfilename.EnrichFromFilename(pathTagsToTracks(pathTags), cfg)
 }
 
+func inferDiscNumbers(pathTags []PathTags) {
+	fromfilename.InferDiscNumbers(pathTagsToTracks(pathTags))
+}
+
 func propagateReleaseTags(pathTags []PathTags) {
 	fromfilename.PropagateReleaseTags(pathTagsToTracks(pathTags))
 }
@@ -68,6 +72,9 @@ func enrichReleaseTags(pathTags []PathTags, srcDir string, cfg *Config) error {
 			return err
 		}
 		enrichFromFilename(pathTags, filenameCfg)
+		// Infer discs before filename track numbers and sorting so flat
+		// multi-disc releases can order by disc and filename position.
+		inferDiscNumbers(pathTags)
 	}
 	if cfg.FromFilename || cfg.PropagateTags {
 		propagateReleaseTags(pathTags)

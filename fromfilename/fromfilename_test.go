@@ -876,3 +876,228 @@ func TestEnrichFromPathIgnoresUnrecognisedLayout(t *testing.T) {
 		})
 	}
 }
+
+func TestInferDiscNumbersFromAlbumSuffix(t *testing.T) {
+	t.Parallel()
+
+	t.Run("fills missing disc from observed album suffix", func(t *testing.T) {
+		t.Parallel()
+
+		tracks := makeRelease(
+			"disc1/01.03 One.flac",
+			"disc1/02.03 Two.flac",
+			"disc1/01.03 Four.flac",
+			"disc1/01.03 Five.flac",
+		)
+		normtag.Set(tracks[0].Tags, normtag.Album, "13 CDs")
+		normtag.Set(tracks[0].Tags, normtag.DiscNumber, "1")
+		normtag.Set(tracks[1].Tags, normtag.Album, "13 CDs")
+		normtag.Set(tracks[1].Tags, normtag.DiscNumber, "1")
+		normtag.Set(tracks[2].Tags, normtag.Album, "13 CDs (disc 4)")
+		normtag.Set(tracks[3].Tags, normtag.Album, "13 CDs (disc 5)")
+
+		InferDiscNumbers(tracks)
+
+		assert.Equal(t, "1", normtag.Get(tracks[0].Tags, normtag.DiscNumber))
+		assert.Equal(t, "1", normtag.Get(tracks[1].Tags, normtag.DiscNumber))
+		assert.Equal(t, "4", normtag.Get(tracks[2].Tags, normtag.DiscNumber))
+		assert.Equal(t, "5", normtag.Get(tracks[3].Tags, normtag.DiscNumber))
+		// Album tags are never rewritten.
+		assert.Equal(t, "13 CDs (disc 4)", normtag.Get(tracks[2].Tags, normtag.Album))
+		assert.Equal(t, "13 CDs (disc 5)", normtag.Get(tracks[3].Tags, normtag.Album))
+	})
+
+	t.Run("never overwrites an existing disc number", func(t *testing.T) {
+		t.Parallel()
+
+		tracks := makeRelease("01 Track.flac", "02 Track.flac")
+		normtag.Set(tracks[0].Tags, normtag.Album, "13 CDs (disc 4)")
+		normtag.Set(tracks[0].Tags, normtag.DiscNumber, "9")
+		normtag.Set(tracks[1].Tags, normtag.Album, "13 CDs")
+		normtag.Set(tracks[1].Tags, normtag.DiscNumber, "1")
+
+		InferDiscNumbers(tracks)
+		assert.Equal(t, "9", normtag.Get(tracks[0].Tags, normtag.DiscNumber))
+	})
+
+	t.Run("supports disc disk and cd case insensitively", func(t *testing.T) {
+		t.Parallel()
+
+		for _, tc := range []struct {
+			album string
+			want  string
+		}{
+			{album: "Album (disc 2)", want: "2"},
+			{album: "Album (Disk 3)", want: "3"},
+			{album: "Album (CD 4)", want: "4"},
+			{album: "Album (disc 05)", want: "5"},
+		} {
+			t.Run(tc.album, func(t *testing.T) {
+				t.Parallel()
+
+				tracks := makeRelease("01 Track.flac", "02 Track.flac")
+				normtag.Set(tracks[0].Tags, normtag.Album, tc.album)
+				normtag.Set(tracks[1].Tags, normtag.Album, "Album")
+				InferDiscNumbers(tracks)
+				assert.Equal(t, tc.want, normtag.Get(tracks[0].Tags, normtag.DiscNumber))
+			})
+		}
+	})
+
+	t.Run("uses sibling suffix with a distinct disc", func(t *testing.T) {
+		t.Parallel()
+
+		tracks := makeRelease("01 Track.flac", "02 Track.flac")
+		normtag.Set(tracks[0].Tags, normtag.Album, "Box Set (disc 1)")
+		normtag.Set(tracks[1].Tags, normtag.Album, "Box Set (disc 2)")
+
+		InferDiscNumbers(tracks)
+		assert.Equal(t, "1", normtag.Get(tracks[0].Tags, normtag.DiscNumber))
+		assert.Equal(t, "2", normtag.Get(tracks[1].Tags, normtag.DiscNumber))
+	})
+
+	t.Run("uses sibling real disc number as evidence", func(t *testing.T) {
+		t.Parallel()
+
+		tracks := makeRelease("01 Track.flac", "02 Track.flac")
+		normtag.Set(tracks[0].Tags, normtag.Album, "Box Set (disc 4)")
+		normtag.Set(tracks[1].Tags, normtag.Album, "Different Album")
+		normtag.Set(tracks[1].Tags, normtag.DiscNumber, "1")
+
+		InferDiscNumbers(tracks)
+		assert.Equal(t, "4", normtag.Get(tracks[0].Tags, normtag.DiscNumber))
+	})
+
+	t.Run("leaves lone track without sibling evidence untouched", func(t *testing.T) {
+		t.Parallel()
+
+		tracks := makeRelease("01 Track.flac")
+		normtag.Set(tracks[0].Tags, normtag.Album, "Album (disc 2)")
+
+		InferDiscNumbers(tracks)
+		assert.Empty(t, normtag.Get(tracks[0].Tags, normtag.DiscNumber))
+	})
+
+	t.Run("leaves unrelated sibling album untouched", func(t *testing.T) {
+		t.Parallel()
+
+		tracks := makeRelease("01 Track.flac", "02 Track.flac")
+		normtag.Set(tracks[0].Tags, normtag.Album, "Album A (disc 2)")
+		normtag.Set(tracks[1].Tags, normtag.Album, "Album B")
+
+		InferDiscNumbers(tracks)
+		assert.Empty(t, normtag.Get(tracks[0].Tags, normtag.DiscNumber))
+	})
+
+	t.Run("rejects malformed or out of range suffix", func(t *testing.T) {
+		t.Parallel()
+
+		for _, album := range []string{
+			"Album (disc 0)",
+			"Album (disc 1000)",
+			"Album (disc)",
+			"Album (disc x)",
+			"Album disc 2",
+		} {
+			t.Run(album, func(t *testing.T) {
+				t.Parallel()
+
+				tracks := makeRelease("01 Track.flac", "02 Track.flac")
+				normtag.Set(tracks[0].Tags, normtag.Album, album)
+				normtag.Set(tracks[1].Tags, normtag.Album, "Other")
+				normtag.Set(tracks[1].Tags, normtag.DiscNumber, "1")
+
+				InferDiscNumbers(tracks)
+				assert.Empty(t, normtag.Get(tracks[0].Tags, normtag.DiscNumber))
+			})
+		}
+	})
+}
+
+func TestTrackNumbersFlatMultiDisc(t *testing.T) {
+	t.Parallel()
+
+	t.Run("duplicate numbers accepted across known discs", func(t *testing.T) {
+		t.Parallel()
+
+		tracks := makeRelease(
+			"01.03 Disc One First.flac",
+			"02.03 Disc One Second.flac",
+			"01.05 Disc Two First.flac",
+			"02.05 Disc Two Second.flac",
+		)
+		normtag.Set(tracks[0].Tags, normtag.DiscNumber, "1")
+		normtag.Set(tracks[1].Tags, normtag.DiscNumber, "1")
+		normtag.Set(tracks[2].Tags, normtag.DiscNumber, "2")
+		normtag.Set(tracks[3].Tags, normtag.DiscNumber, "2")
+
+		numbers, ok := TrackNumbers(tracks, Config{})
+		require.True(t, ok)
+		assert.Equal(t, "1", numbers[tracks[0].Path])
+		assert.Equal(t, "2", numbers[tracks[1].Path])
+		assert.Equal(t, "1", numbers[tracks[2].Path])
+		assert.Equal(t, "2", numbers[tracks[3].Path])
+	})
+
+	t.Run("inferred discs allow duplicate filename numbers", func(t *testing.T) {
+		t.Parallel()
+
+		tracks := makeRelease(
+			"01.03 Disc One First.flac",
+			"01.03 Disc Four First.flac",
+			"01.03 Disc Five First.flac",
+		)
+		normtag.Set(tracks[0].Tags, normtag.Album, "13 CDs")
+		normtag.Set(tracks[0].Tags, normtag.DiscNumber, "1")
+		normtag.Set(tracks[1].Tags, normtag.Album, "13 CDs (disc 4)")
+		normtag.Set(tracks[2].Tags, normtag.Album, "13 CDs (disc 5)")
+
+		InferDiscNumbers(tracks)
+		numbers, ok := TrackNumbers(tracks, Config{})
+		require.True(t, ok)
+		assert.Equal(t, "1", numbers[tracks[0].Path])
+		assert.Equal(t, "1", numbers[tracks[1].Path])
+		assert.Equal(t, "1", numbers[tracks[2].Path])
+	})
+
+	t.Run("duplicates with unknown disc remain ambiguous", func(t *testing.T) {
+		t.Parallel()
+
+		tracks := makeRelease("01.03 Known Disc.flac", "01.03 Unknown Disc.flac")
+		normtag.Set(tracks[0].Tags, normtag.DiscNumber, "1")
+
+		_, ok := TrackNumbers(tracks, Config{})
+		assert.False(t, ok)
+	})
+
+	t.Run("duplicates without any disc information remain ambiguous", func(t *testing.T) {
+		t.Parallel()
+
+		tracks := makeRelease("01.03 First.flac", "01.03 Second.flac")
+		_, ok := TrackNumbers(tracks, Config{})
+		assert.False(t, ok)
+	})
+
+	t.Run("single disc unique numbers still accepted", func(t *testing.T) {
+		t.Parallel()
+
+		tracks := makeRelease("01.03 First.flac", "02.03 Second.flac")
+		numbers, ok := TrackNumbers(tracks, Config{})
+		require.True(t, ok)
+		assert.Equal(t, "1", numbers[tracks[0].Path])
+		assert.Equal(t, "2", numbers[tracks[1].Path])
+	})
+
+	t.Run("subdirectory multi-disc duplicates still accepted", func(t *testing.T) {
+		t.Parallel()
+
+		tracks := makeRelease(
+			"disc 1/01.03 First.flac",
+			"disc 2/01.03 Second.flac",
+		)
+		numbers, ok := TrackNumbers(tracks, Config{})
+		require.True(t, ok)
+		assert.Equal(t, "1", numbers[tracks[0].Path])
+		assert.Equal(t, "1", numbers[tracks[1].Path])
+	})
+}
