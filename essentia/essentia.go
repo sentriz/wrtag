@@ -70,6 +70,7 @@ type Info struct {
 }
 
 func skipToJSON(r io.Reader) (io.Reader, error) {
+	var skipped bytes.Buffer
 	for br := bufio.NewReader(r); ; {
 		line, err := br.ReadBytes('\n')
 		if err != nil && err != io.EOF {
@@ -79,8 +80,10 @@ func skipToJSON(r io.Reader) (io.Reader, error) {
 		if trimmed := bytes.TrimLeft(line, " \t"); len(trimmed) > 0 && trimmed[0] == '{' {
 			return io.MultiReader(bytes.NewReader(line), br), nil
 		}
+		skipped.Write(line)
 		if err == io.EOF {
-			return nil, errors.New("no JSON found in output")
+			// streaming_extractor_music writes fatal errors to stdout too, so keep them for the error message
+			return nil, fmt.Errorf("no JSON found in output: %q", skipped.String())
 		}
 	}
 }
