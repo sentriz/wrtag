@@ -5,6 +5,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.senan.xyz/wrtag/musicbrainz"
+	"go.senan.xyz/wrtag/tags/normtag"
 )
 
 // ⚠️ Note, core wrtag functionality is tested from ./cmd/wrtag/
@@ -122,6 +124,175 @@ func TestDiffNormText(t *testing.T) {
 	assert.Equal(t, "123", diffNormText(" 1!2!3 "))
 	assert.Equal(t, "séan", diffNormText("SÉan"))
 	assert.Equal(t, "hello世界", diffNormText("~~ 【 Hello, 世界。 】~~ 😉"))
+}
+
+func TestArtistCreditKey(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name  string
+		local string
+		names []string
+		equal bool
+	}{
+		{
+			name:  "order, slashes and commas",
+			local: "Takashi Mizutani / Arthur Doyle / Sabu Toyozumi",
+			names: []string{"Arthur Doyle", "Takashi Mizutani", "Sabu Toyozumi"},
+			equal: true,
+		},
+		{
+			name:  "w/ and commas",
+			local: "Arthur Doyle W/ Takashi Mizutani, Sabu Toyozumi",
+			names: []string{"Arthur Doyle", "Takashi Mizutani", "Sabu Toyozumi"},
+			equal: true,
+		},
+		{
+			name:  "feat and ampersand",
+			local: "Artist & Guest",
+			names: []string{"Artist feat. Guest"},
+			equal: true,
+		},
+		{
+			name:  "comma in single artist name",
+			local: "Earth, Wind & Fire",
+			names: []string{"Earth, Wind & Fire"},
+			equal: true,
+		},
+		{
+			name:  "different name with comma",
+			local: "Earth, Wind & Fire",
+			names: []string{"Earth, Wind & Water"},
+			equal: false,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			localKey := artistCreditKeyFromString(tt.local)
+			mbKey := artistCreditKeyFromNames(tt.names)
+			if tt.equal {
+				assert.Equal(t, mbKey, localKey)
+			} else {
+				assert.NotEqual(t, mbKey, localKey)
+			}
+		})
+	}
+}
+
+func testCredit(name, joinPhrase string) musicbrainz.ArtistCredit {
+	return musicbrainz.ArtistCredit{
+		Name:       name,
+		JoinPhrase: joinPhrase,
+		Artist:     musicbrainz.Artist{Name: name},
+	}
+}
+
+func testCreditsFromNames(names []string) []musicbrainz.ArtistCredit {
+	credits := make([]musicbrainz.ArtistCredit, 0, len(names))
+	for i, name := range names {
+		joinPhrase := ""
+		if i < len(names)-1 {
+			joinPhrase = ", "
+		}
+		credits = append(credits, testCredit(name, joinPhrase))
+	}
+	return credits
+}
+
+func testReleaseTags(albumArtist, trackArtist string, releaseArtists, trackArtists []musicbrainz.ArtistCredit) (*musicbrainz.Release, []musicbrainz.Track, []map[string][]string) {
+	release := &musicbrainz.Release{
+		Title:   "Release",
+		Artists: releaseArtists,
+		LabelInfo: []musicbrainz.LabelInfo{{
+			Label:         musicbrainz.Label{Name: "Label"},
+			CatalogNumber: "CAT",
+		}},
+		Media: []musicbrainz.Media{{Format: "CD"}},
+	}
+	tracks := []musicbrainz.Track{{Title: "Track", Artists: trackArtists}}
+	tagFiles := []map[string][]string{{
+		normtag.Album:        {"Release"},
+		normtag.AlbumArtist:  {albumArtist},
+		normtag.Label:        {"Label"},
+		normtag.CatalogueNum: {"CAT"},
+		normtag.MediaFormat:  {"CD"},
+		normtag.Artist:       {trackArtist},
+		normtag.Title:        {"Track"},
+	}}
+	return release, tracks, tagFiles
+}
+
+func TestDiffReleaseArtistCreditNormalisation(t *testing.T) {
+	t.Parallel()
+
+	const localCredit = "Takashi Mizutani / Arthur Doyle / Sabu Toyozumi"
+	mbCredits := []musicbrainz.ArtistCredit{
+		testCredit("Arthur Doyle", " W/ "),
+		testCredit("Takashi Mizutani", ", "),
+		testCredit("Sabu Toyozumi", ""),
+	}
+	release, tracks, tagFiles := testReleaseTags(localCredit, localCredit, mbCredits, mbCredits)
+
+	score, diffs := DiffRelease(nil, release, tracks, tagFiles)
+	assert.InDelta(t, 100.0, score, 0)
+
+	var artistDiff, trackDiff *Diff
+	for i := range diffs {
+		switch diffs[i].Field {
+		case "artist":
+			artistDiff = &diffs[i]
+		case "track 1":
+			trackDiff = &diffs[i]
+		}
+	}
+	require.NotNil(t, artistDiff)
+	require.NotNil(t, trackDiff)
+	assert.False(t, artistDiff.Equal, "raw artist strings differ, display diff should stay textual")
+	assert.False(t, trackDiff.Equal, "raw track strings differ, display diff should stay textual")
+	assert.NotEmpty(t, artistDiff.Before)
+	assert.NotEmpty(t, artistDiff.After)
+}
+
+func TestDiffReleaseArtistCreditDifferencesPenalise(t *testing.T) {
+	t.Parallel()
+
+	const localCredit = "Takashi Mizutani / Arthur Doyle / Sabu Toyozumi"
+
+	tests := []struct {
+		name     string
+		mbNames  []string
+		maxScore float64
+	}{
+		{
+			name:     "different artist name",
+			mbNames:  []string{"Arthur Doyle", "Takashi Mizutani", "Miles Davis"},
+			maxScore: 90,
+		},
+		{
+			name:     "missing artist",
+			mbNames:  []string{"Arthur Doyle", "Takashi Mizutani"},
+			maxScore: 90,
+		},
+		{
+			name:     "extra artist",
+			mbNames:  []string{"Arthur Doyle", "Takashi Mizutani", "Sabu Toyozumi", "John Zorn"},
+			maxScore: 95,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			mbCredits := testCreditsFromNames(tt.mbNames)
+			albumArtist := musicbrainz.ArtistsString(mbCredits)
+			release, tracks, tagFiles := testReleaseTags(albumArtist, localCredit, mbCredits, mbCredits)
+			score, _ := DiffRelease(nil, release, tracks, tagFiles)
+			assert.Less(t, score, tt.maxScore)
+			assert.Less(t, score, 100.0)
+		})
+	}
 }
 
 func TestIsNonFatalError(t *testing.T) {
