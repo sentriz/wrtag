@@ -98,22 +98,22 @@ func applyChromaLookupResult(match *chromaMatch, results []acoustid.LookupResult
 		if best == nil || result.Score > best.Score {
 			best = result
 		}
+		for _, recording := range result.Recordings {
+			if recording.ID != "" && !slices.Contains(match.recordingIDs, recording.ID) {
+				match.recordingIDs = append(match.recordingIDs, recording.ID)
+			}
+			for _, release := range recording.Releases {
+				if release.ID != "" && !slices.Contains(match.releaseIDs, release.ID) {
+					match.releaseIDs = append(match.releaseIDs, release.ID)
+				}
+			}
+		}
 	}
 	if best == nil {
 		return
 	}
 
 	match.acoustidID = best.ID
-	for _, recording := range best.Recordings {
-		if recording.ID != "" && !slices.Contains(match.recordingIDs, recording.ID) {
-			match.recordingIDs = append(match.recordingIDs, recording.ID)
-		}
-		for _, release := range recording.Releases {
-			if release.ID != "" && !slices.Contains(match.releaseIDs, release.ID) {
-				match.releaseIDs = append(match.releaseIDs, release.ID)
-			}
-		}
-	}
 }
 
 type releaseCandidate struct {
@@ -194,6 +194,15 @@ func mergeCandidates(candidates []releaseCandidate) []releaseCandidate {
 		merged = append(merged, candidate)
 	}
 	return merged
+}
+
+// attachTrackRecordingIDs gives every candidate the local per-track AcoustID
+// recording IDs so tag-matched and pinned candidates are scored the same way.
+func attachTrackRecordingIDs(candidates []releaseCandidate, matches []chromaMatch) {
+	recordingIDs := mapFunc(matches, func(_ int, match chromaMatch) []string { return match.recordingIDs })
+	for i := range candidates {
+		candidates[i].trackRecordingIDs = mergeTrackRecordingIDs(candidates[i].trackRecordingIDs, recordingIDs)
+	}
 }
 
 func mergeTrackRecordingIDs(a, b [][]string) [][]string {

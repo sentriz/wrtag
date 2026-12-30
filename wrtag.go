@@ -139,14 +139,17 @@ func ProcessDir(
 
 	searchTags := pathTags[0].Tags
 
-	var mbid = normtag.Get(searchTags, normtag.MusicBrainzReleaseID)
+	tagMBID := normtag.Get(searchTags, normtag.MusicBrainzReleaseID)
+	var mbid = tagMBID
 	if useMBID != "" {
 		mbid = useMBID
 	}
 
-	// A fixed release MBID already identifies the release, so skip expensive
-	// fingerprinting and AcoustID lookups in that case.
-	useChroma := (cfg.Chroma || cfg.ChromaSubmit) && mbid == ""
+	// A release MBID embedded in tags already identifies the release, so skip
+	// expensive fingerprinting and AcoustID lookups in that case. An explicit
+	// useMBID is a pinned candidate that still needs to be scored, so chroma
+	// must run for it.
+	useChroma := (cfg.Chroma || cfg.ChromaSubmit) && (useMBID != "" || tagMBID == "")
 	var chromaMatches []chromaMatch
 	if useChroma {
 		chromaMatches = matchChromaTracks(ctx, cfg, pathTags)
@@ -179,10 +182,15 @@ func ProcessDir(
 	} else if searchErr != nil && !errors.Is(searchErr, musicbrainz.ErrNoResults) {
 		return nil, fmt.Errorf("search musicbrainz: %w", searchErr)
 	}
-	if useChroma {
+	if useChroma && useMBID == "" {
 		candidates = append(candidates, chromaCandidates(ctx, cfg, chromaMatches)...)
 	}
 	candidates = mergeCandidates(candidates)
+	if useChroma {
+		// Score every candidate, including a pinned useMBID release, against the
+		// local AcoustID recording IDs.
+		attachTrackRecordingIDs(candidates, chromaMatches)
+	}
 	if len(candidates) == 0 {
 		if searchErr != nil {
 			return nil, fmt.Errorf("search musicbrainz: %w", searchErr)

@@ -16,12 +16,13 @@ exec wrtag copy known
 ! stderr 'lookup acoustid'
 exec tag check 'albums/Kat Moda/1.flac' title 'Alarms' , acoustid_fingerprint , acoustid_id ,
 
-# an explicit -mbid also skips fingerprinting and lookup
-exec tag write forced/01.flac title 'Alarms' , artist 'Jeff Mills' , album 'Kat Moda' , albumartist 'Jeff Mills' , tracknumber 1
-exec tag write forced/02.flac title 'The Bells' , artist 'Jeff Mills' , album 'Kat Moda' , albumartist 'Jeff Mills' , tracknumber 2
-exec tag write forced/03.flac title 'The Bells (Festival mix)' , artist 'Jeff Mills' , album 'Kat Moda' , albumartist 'Jeff Mills' , tracknumber 3
+# an explicit -mbid is a pinned candidate, not a trusted tag, so it still runs
+# chroma matching and gets scored. The wrong album tag alone is below the
+# threshold; AcoustID recording IDs lift it and write the chroma tags.
+env FPCALC_FAIL=
+env WRTAG_PATH_FORMAT='pinned/{{ .Release.Title | safepath }}/{{ .Track.Position }}{{ .Ext }}'
+exec tag write forced/01.flac title 'Alarms' , artist 'Jeff Mills' , album 'Wrong Album' , albumartist 'Jeff Mills' , tracknumber 1
+exec tag write forced/02.flac title 'The Bells' , artist 'Jeff Mills' , album 'Wrong Album' , albumartist 'Jeff Mills' , tracknumber 2
+exec tag write forced/03.flac title 'The Bells (Festival mix)' , artist 'Jeff Mills' , album 'Wrong Album' , albumartist 'Jeff Mills' , tracknumber 3
 exec wrtag copy -mbid 'e47d04a4-7460-427d-a731-cc82386d85f1' forced
-! stderr 'fingerprint track'
-! stderr 'fpcalc unavailable'
-! stderr 'lookup acoustid'
-exec tag check 'albums/Kat Moda/1.flac' acoustid_fingerprint , acoustid_id ,
+exec tag check 'pinned/Kat Moda/1.flac' title 'Alarms' , album 'Kat Moda' , acoustid_fingerprint AQADtTestFingerprint , acoustid_id acoustid-test

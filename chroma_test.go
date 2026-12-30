@@ -25,12 +25,16 @@ func TestApplyChromaLookupResult(t *testing.T) {
 				{ID: "rec-1", Releases: []acoustid.Release{{ID: "rel-1"}}},
 			},
 		},
-		{ID: "lower", Score: 0.7, Recordings: []acoustid.Recording{{ID: "rec-other"}}},
+		{
+			ID:         "lower",
+			Score:      0.7,
+			Recordings: []acoustid.Recording{{ID: "rec-other", Releases: []acoustid.Release{{ID: "rel-3"}}}},
+		},
 	})
 
 	assert.Equal(t, "best", match.acoustidID)
-	assert.Equal(t, []string{"rec-1"}, match.recordingIDs)
-	assert.Equal(t, []string{"rel-1", "rel-2"}, match.releaseIDs)
+	assert.Equal(t, []string{"rec-1", "rec-other"}, match.recordingIDs)
+	assert.Equal(t, []string{"rel-1", "rel-2", "rel-3"}, match.releaseIDs)
 }
 
 func TestApplyChromaLookupResultThreshold(t *testing.T) {
@@ -62,6 +66,22 @@ func TestConsensusReleaseIDs(t *testing.T) {
 		many[i].releaseIDs = append(many[i].releaseIDs, []string{"r1", "r2", "r3", "r4", "r5", "r6"}...)
 	}
 	assert.Equal(t, []string{"r1", "r2", "r3", "r4", "r5"}, consensusReleaseIDs(many, 0.6, 5))
+}
+
+func TestAttachTrackRecordingIDsIncludesPinnedCandidate(t *testing.T) {
+	t.Parallel()
+
+	pinned := &musicbrainz.Release{ID: "pinned"}
+	candidates := []releaseCandidate{{release: pinned}}
+	matches := []chromaMatch{
+		{recordingIDs: []string{"rec-1"}},
+		{recordingIDs: []string{"rec-2"}},
+	}
+	attachTrackRecordingIDs(candidates, matches)
+
+	require.Len(t, candidates, 1)
+	assert.Same(t, pinned, candidates[0].release)
+	assert.Equal(t, [][]string{{"rec-1"}, {"rec-2"}}, candidates[0].trackRecordingIDs)
 }
 
 func TestMergeCandidates(t *testing.T) {
