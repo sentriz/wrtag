@@ -209,3 +209,37 @@ func TestProcessDirUnlocksPathsOnError(t *testing.T) {
 		})
 	}
 }
+
+func TestLockPathRoots(t *testing.T) {
+	t.Parallel()
+
+	root := filepath.Join(t.TempDir(), "music")
+	child := filepath.Join(root, "disc 1")
+	sibling := filepath.Join(root, "disc 2")
+
+	assert.Equal(t, []string{root}, lockPathRoots([]string{child, root}))
+	assert.Equal(t, []string{root}, lockPathRoots([]string{child, root, sibling}))
+	assert.Equal(t, []string{child, sibling}, lockPathRoots([]string{child, sibling, child}))
+	assert.Equal(t, []string{"/"}, lockPathRoots([]string{"/", "/music"}))
+}
+
+func TestProcessDirLocksNestedSourceAndDest(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	makeKatModaSource(t, root)
+	cfg := newProcessDirTestConfig(t, root, processDirTestPathFormat)
+
+	done := make(chan error, 1)
+	go func() {
+		_, err := ProcessDir(context.Background(), cfg, NewCopy(false), root, Always, katModaMBID)
+		done <- err
+	}()
+
+	select {
+	case err := <-done:
+		require.NoError(t, err)
+	case <-time.After(5 * time.Second):
+		t.Fatal("ProcessDir blocked when destination is inside source directory")
+	}
+}
