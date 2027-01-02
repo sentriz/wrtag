@@ -19,6 +19,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 	"unicode"
@@ -256,6 +257,7 @@ func ProcessDir(
 		srcDir,
 		destDir,
 	)
+	defer unlock()
 
 	dc := NewDirContext()
 
@@ -1330,10 +1332,7 @@ func extendQueryWithOriginFile(ctx context.Context, q *musicbrainz.ReleaseQuery,
 var trlock = treelock.NewTreeLock()
 
 func lockPaths(paths ...string) func() {
-	for i := range paths {
-		paths[i] = filepath.Clean(paths[i])
-	}
-	paths = slices.Compact(paths)
+	paths = lockPathRoots(paths)
 
 	keys := make([][]string, 0, len(paths))
 	for _, path := range paths {
@@ -1342,7 +1341,52 @@ func lockPaths(paths ...string) func() {
 	}
 
 	trlock.LockMany(keys...)
+	var once sync.Once
 	return func() {
-		trlock.UnlockMany(keys...)
+		once.Do(func() {
+			trlock.UnlockMany(keys...)
+		})
 	}
+}
+
+// lockPathRoots reduces paths to non-overlapping ancestor roots. TreeLock
+// deadlocks when asked to lock overlapping parent and child paths, and locking
+// an ancestor already covers all of its descendants.
+func lockPathRoots(paths []string) []string {
+	cleaned := make([]string, 0, len(paths))
+	for _, path := range paths {
+		path = filepath.Clean(path)
+		if !slices.Contains(cleaned, path) {
+			cleaned = append(cleaned, path)
+		}
+	}
+	slices.SortFunc(cleaned, func(a, b string) int {
+		return cmp.Or(
+			cmp.Compare(strings.Count(a, string(filepath.Separator)), strings.Count(b, string(filepath.Separator))),
+			cmp.Compare(a, b),
+		)
+	})
+
+	roots := make([]string, 0, len(cleaned))
+	for _, path := range cleaned {
+		covered := false
+		for _, root := range roots {
+			if lockPathContains(root, path) {
+				covered = true
+				break
+			}
+		}
+		if !covered {
+			roots = append(roots, path)
+		}
+	}
+	return roots
+}
+
+func lockPathContains(base, path string) bool {
+	rel, err := filepath.Rel(base, path)
+	if err != nil {
+		return false
+	}
+	return rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
